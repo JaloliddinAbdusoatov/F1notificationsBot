@@ -1,0 +1,46 @@
+spring:
+  application:
+    name: f1-telegram-bot
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5434/f1bot}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      # Prefer "validate" or "none" in production (with Flyway/Liquibase).
+      # "update" is convenient during development.
+      ddl-auto: ${JPA_DDL_AUTO:update}
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+    show-sql: false
+    open-in-view: false
+
+  # OpenF1 JSON uses snake_case (e.g. "meeting_key").
+  # Tell Jackson to map camelCase DTO fields automatically (meetingKey <-> meeting_key).
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+
+server:
+  port: ${SERVER_PORT:8081}
+
+# Bot settings bound via @ConfigurationProperties (prefix "bot")
+bot:
+  token: ${BOT_TOKEN}
+  username: ${BOT_USERNAME}
+  # Minutes before race start to send a reminder
+  reminder-minutes-before: ${REMINDER_MINUTES_BEFORE:60}
+
+# OpenF1 external API
+openf1:
+  base-url: ${OPENF1_BASE_URL:https://api.openf1.org/v1}
+
+logging:
+  level:
+    root: INFO
+    testTgbot.F1notification: DEBUG
+    org.telegram: INFO

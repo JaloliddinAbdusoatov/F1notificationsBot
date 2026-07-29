@@ -1,0 +1,17 @@
+target/
+*.class
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store
+
+# Env fayllar (maxfiy ma'lumotlar)
+.env
+*.env
+
+# Log fayllar
+*.log
