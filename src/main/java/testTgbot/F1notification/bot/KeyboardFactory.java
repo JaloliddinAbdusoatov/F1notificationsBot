@@ -45,8 +45,6 @@ public final class KeyboardFactory {
         Map<String, Long> labelToMeetingKey = new LinkedHashMap<>();
         List<KeyboardRow> rows = new ArrayList<>();
 
-        rows.add(backRow());
-
         for (MeetingDto meeting : meetings) {
             if (meeting.meetingKey() == null) {
                 continue;
@@ -59,14 +57,13 @@ public final class KeyboardFactory {
             rows.add(row);
         }
 
+        rows.add(backRow());
         return new MeetingKeyboard(markup(rows), labelToMeetingKey);
     }
 
     public static CircuitKeyboard circuitsMenu(List<CircuitSummary> circuits) {
         Map<String, Integer> labelToCircuitKey = new LinkedHashMap<>();
         List<KeyboardRow> rows = new ArrayList<>();
-
-        rows.add(backRow());
 
         for (CircuitSummary circuit : circuits) {
             String base = circuit.shortName();
@@ -81,6 +78,7 @@ public final class KeyboardFactory {
             rows.add(row);
         }
 
+        rows.add(backRow());
         return new CircuitKeyboard(markup(rows), labelToCircuitKey);
     }
 

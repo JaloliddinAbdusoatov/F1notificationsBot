@@ -138,9 +138,11 @@ public class RaceInfoService {
     }
 
     private String buildResultsForSession(String title, SessionDto race) {
+        String raceDateLine = "🗓 Race date: " + formatDate(race.dateStart()) + "\n\n";
+
         List<SessionResultDto> results = openF1Client.getSessionResults(race.sessionKey());
         if (results.isEmpty()) {
-            return "🏆 " + title + "\n\nResults have not been published yet.";
+            return "🏆 " + title + "\n" + raceDateLine + "Results have not been published yet.";
         }
 
         Map<Integer, DriverDto> driversByNumber = openF1Client.getDrivers(race.sessionKey()).stream()
@@ -156,7 +158,8 @@ public class RaceInfoService {
                 .filter(r -> r.position() == null)
                 .toList();
 
-        StringBuilder sb = new StringBuilder("🏆 ").append(title).append(" — Results\n\n");
+        StringBuilder sb = new StringBuilder("🏆 ").append(title).append(" — Results\n")
+                .append(raceDateLine);
 
         for (SessionResultDto r : classified) {
             appendResultLine(sb, r, driversByNumber);

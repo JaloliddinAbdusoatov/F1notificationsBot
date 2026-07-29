@@ -33,7 +33,7 @@ bot:
   token: ${BOT_TOKEN}
   username: ${BOT_USERNAME}
   # Minutes before race start to send a reminder
-  reminder-minutes-before: ${REMINDER_MINUTES_BEFORE:60}
+  reminder-minutes-before: ${REMINDER_MINUTES_BEFORE:15}
 
 # OpenF1 external API
 openf1:
