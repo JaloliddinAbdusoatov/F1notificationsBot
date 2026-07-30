@@ -1,29 +1,29 @@
-# 🏎️ Formula 1 Telegram Notification & Schedule Bot
+# Formula 1 Telegram Notification & Schedule Bot
 
 > A robust, real-time Telegram Bot built with **Java 17**, **Spring Boot 3.3**, **WebFlux (WebClient)**, and **PostgreSQL 16**. It tracks Formula 1 race calendars, live weekend sessions, driver/constructor standings, and delivers automated push alerts and session results using the [OpenF1 API](https://openf1.org/).
 
 ---
 
-## 🌟 Overview
+## Overview
 
 **F1 Notification Bot** is an automated assistant designed for Formula 1 fans. It eliminates timezone confusion by converting race schedules into each user's local timezone, sends automated pre-session push reminders, and broadcasts session classifications as soon as official results become available.
 
 ---
 
-## ✨ Features
+## Features
 
-- **🏎️ Next Race**: Displays the upcoming Grand Prix details, weekend timetable, and a dynamic countdown.
-- **⏱️ Live Weekend**: Tracks session status (Practice, Qualifying, Sprint, Race) in real time during a race weekend.
-- **📅 Season Schedule**: Interactive season calendar powered by Telegram inline keyboards. All session times automatically adapt to the user's configured timezone.
-- **🏆 Results & Standings**: Instant access to finished Grand Prix classifications, qualifying results, and real-time Drivers' and Constructors' championship standings.
-- **🏁 Circuit Catalog**: Detailed metadata for season circuits including circuit length, construction year, and official F1 race lap records.
-- **🔔 Automated Push Reminders**: Background scheduler triggers push notifications before Qualifying, Sprint, and Race sessions (e.g., 15 minutes prior).
-- **📢 Auto Results Broadcast**: Automatically detects and broadcasts official session results to registered subscribers upon release.
-- **⚙️ Custom User Settings**: Personalize timezones (e.g., `Asia/Tashkent`, `UTC`, `Europe/London`), toggle push notifications, and highlight favorite drivers or teams with a ⭐ badge.
+- ** Next Race**: Displays the upcoming Grand Prix details, weekend timetable, and a dynamic countdown.
+- ** Live Weekend**: Tracks session status (Practice, Qualifying, Sprint, Race) in real time during a race weekend.
+- ** Season Schedule**: Interactive season calendar powered by Telegram inline keyboards. All session times automatically adapt to the user's configured timezone.
+- ** Results & Standings**: Instant access to finished Grand Prix classifications, qualifying results, and real-time Drivers' and Constructors' championship standings.
+- ** Circuit Catalog**: Detailed metadata for season circuits including circuit length, construction year, and official F1 race lap records.
+- ** Automated Push Reminders**: Background scheduler triggers push notifications before Qualifying, Sprint, and Race sessions (e.g., 15 minutes prior).
+- ** Auto Results Broadcast**: Automatically detects and broadcasts official session results to registered subscribers upon release.
+- ** Custom User Settings**: Personalize timezones (e.g., `Asia/Tashkent`, `UTC`, `Europe/London`), toggle push notifications, and highlight favorite drivers or teams with a badge.
 
 ---
 
-## 🛠️ Architecture & Tech Stack
+##  Architecture & Tech Stack
 
 | Layer / Component | Technology | Description |
 | :--- | :--- | :--- |
@@ -38,7 +38,7 @@
 
 ---
 
-## 📁 Project Structure
+## Project Structure
 
 ```
 src/main/java/testTgbot/F1notification/
@@ -53,7 +53,7 @@ src/main/java/testTgbot/F1notification/
 
 ---
 
-## 🚀 Getting Started
+##  Getting Started
 
 ### Prerequisites
 
@@ -108,7 +108,7 @@ Open Telegram, search for your bot, and send `/start` to launch the main menu.
 
 ---
 
-## 🤖 Telegram Bot Commands & Navigation
+## Telegram Bot Commands & Navigation
 
 | Command / Button | Functionality |
 | :--- | :--- |
@@ -123,6 +123,6 @@ Open Telegram, search for your bot, and send `/start` to launch the main menu.
 
 ---
 
-## 📝 License
+## License
 
 Distributed for educational and personal project use.
