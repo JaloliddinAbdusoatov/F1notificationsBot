@@ -55,7 +55,7 @@ public class RaceInfoService {
         StringBuilder sb = new StringBuilder("📅 ").append(currentYear())
                 .append(" season schedule\n\n")
                 .append("Country · Circuit · Date\n")
-                .append("Tap a race below 👇\n\n");
+                .append("Select a race from the menu below 👇\n\n");
 
         int i = 1;
         for (MeetingDto m : meetings) {
@@ -76,7 +76,7 @@ public class RaceInfoService {
         }
 
         StringBuilder sb = new StringBuilder("🏆 Finished races\n\n")
-                .append("Tap a race below for results 👇\n\n");
+                .append("Select a race from the menu below for results 👇\n\n");
 
         int i = 1;
         for (MeetingDto m : meetings) {

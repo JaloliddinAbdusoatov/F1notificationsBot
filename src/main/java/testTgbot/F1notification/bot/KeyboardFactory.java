@@ -15,6 +15,7 @@ import testTgbot.F1notification.user.UserEntity;
 
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -86,6 +87,26 @@ public final class KeyboardFactory {
                 .resizeKeyboard(true)
                 .isPersistent(false)
                 .build();
+    }
+
+    public static MeetingKeyboard meetingsMenu(List<MeetingDto> meetings) {
+        Map<String, Long> labelToMeetingKey = new LinkedHashMap<>();
+        List<KeyboardRow> rows = new ArrayList<>();
+
+        for (MeetingDto meeting : meetings) {
+            if (meeting.meetingKey() == null) {
+                continue;
+            }
+            String label = uniqueMeetingLabel(meeting, labelToMeetingKey);
+            labelToMeetingKey.put(label, meeting.meetingKey());
+
+            KeyboardRow row = new KeyboardRow();
+            row.add(new KeyboardButton(label));
+            rows.add(row);
+        }
+
+        rows.add(backRow());
+        return new MeetingKeyboard(markup(rows), labelToMeetingKey);
     }
 
     public static InlineKeyboardMarkup meetingsInline(List<MeetingDto> meetings, boolean resultsOnly) {
@@ -205,6 +226,32 @@ public final class KeyboardFactory {
         return truncate(base, BUTTON_MAX_LENGTH);
     }
 
+    private static String uniqueMeetingLabel(MeetingDto meeting, Map<String, Long> existing) {
+        String base = meetingButtonLabel(meeting);
+        String label = truncate(base, BUTTON_MAX_LENGTH);
+        if (!existing.containsKey(label)) {
+            return label;
+        }
+        String withDate = meeting.dateStart() != null
+                ? base + " · " + SHORT_DATE.format(meeting.dateStart())
+                : base + " · #" + meeting.meetingKey();
+        return truncate(withDate, BUTTON_MAX_LENGTH);
+    }
+
+    private static KeyboardRow backRow() {
+        KeyboardRow backRow = new KeyboardRow();
+        backRow.add(new KeyboardButton(BTN_BACK));
+        return backRow;
+    }
+
+    private static ReplyKeyboardMarkup markup(List<KeyboardRow> rows) {
+        return ReplyKeyboardMarkup.builder()
+                .keyboard(rows)
+                .resizeKeyboard(true)
+                .isPersistent(false)
+                .build();
+    }
+
     private static InlineKeyboardButton button(String text, String callbackData) {
         return InlineKeyboardButton.builder()
                 .text(truncate(text, BUTTON_MAX_LENGTH))
@@ -220,5 +267,8 @@ public final class KeyboardFactory {
             return text;
         }
         return text.substring(0, max - 1) + "…";
+    }
+
+    public record MeetingKeyboard(ReplyKeyboardMarkup markup, Map<String, Long> labelToMeetingKey) {
     }
 }

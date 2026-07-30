@@ -12,6 +12,7 @@ import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.User;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
 import org.telegram.telegrambots.meta.api.objects.replykeyboard.ReplyKeyboard;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.ReplyKeyboardMarkup;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
 
@@ -47,6 +48,9 @@ public class F1TelegramBot implements SpringLongPollingBot, LongPollingSingleThr
 
     /** Temporary map for favorite-team index → team name per chat. */
     private final Map<Long, List<String>> chatTeamChoices = new ConcurrentHashMap<>();
+    private final Map<Long, Map<String, Long>> chatMeetingButtons = new ConcurrentHashMap<>();
+    private final Map<Long, Boolean> chatResultsOnly = new ConcurrentHashMap<>();
+    private final Map<Long, ReplyKeyboardMarkup> chatListKeyboard = new ConcurrentHashMap<>();
 
     public F1TelegramBot(BotProperties botProperties,
                          UserRegistrationService users,
@@ -87,23 +91,31 @@ public class F1TelegramBot implements SpringLongPollingBot, LongPollingSingleThr
             User from = update.getMessage().getFrom();
 
             if (CMD_START.equals(text)) {
+                clearMeetingState(chatId);
+                chatTeamChoices.remove(chatId);
                 handleStart(chatId, from);
             } else if (KeyboardFactory.BTN_BACK.equals(text)) {
+                clearMeetingState(chatId);
                 chatTeamChoices.remove(chatId);
                 sendMain(chatId, "Main menu. Choose an option below 👇");
             } else if (KeyboardFactory.BTN_NEXT.equals(text)) {
+                clearMeetingState(chatId);
                 handleNextRace(chatId);
             } else if (KeyboardFactory.BTN_LIVE.equals(text)) {
+                clearMeetingState(chatId);
                 handleLiveWeekend(chatId);
             } else if (KeyboardFactory.BTN_SCHEDULE.equals(text)) {
                 handleSchedule(chatId);
             } else if (KeyboardFactory.BTN_RESULTS.equals(text)) {
                 handleResults(chatId);
             } else if (KeyboardFactory.BTN_STANDINGS.equals(text)) {
+                clearMeetingState(chatId);
                 handleStandings(chatId);
             } else if (KeyboardFactory.BTN_CIRCUITS.equals(text)) {
+                clearMeetingState(chatId);
                 handleCircuits(chatId);
             } else if (KeyboardFactory.BTN_SETTINGS.equals(text)) {
+                clearMeetingState(chatId);
                 handleSettings(chatId);
             } else if (KeyboardFactory.BTN_SET_NOTIF.equals(text)) {
                 handleNotificationsMenu(chatId);
@@ -115,6 +127,9 @@ public class F1TelegramBot implements SpringLongPollingBot, LongPollingSingleThr
                 handleFavoriteDriverMenu(chatId);
             } else if (KeyboardFactory.BTN_SET_TEAM.equals(text)) {
                 handleFavoriteTeamMenu(chatId);
+            } else if (chatMeetingButtons.containsKey(chatId)
+                    && chatMeetingButtons.get(chatId).containsKey(text)) {
+                handleMeetingSelection(chatId, chatMeetingButtons.get(chatId).get(text));
             } else {
                 sendMain(chatId, "Please use the menu buttons below 👇");
             }
@@ -163,11 +178,7 @@ public class F1TelegramBot implements SpringLongPollingBot, LongPollingSingleThr
         try {
             List<MeetingDto> meetings = raceInfoService.getCurrentSeasonMeetings();
             String text = raceInfoService.buildScheduleMessage(meetings, opts(chatId));
-            if (meetings.isEmpty()) {
-                sendMain(chatId, text);
-                return;
-            }
-            sendInline(chatId, text, KeyboardFactory.meetingsInline(meetings, false));
+            showMeetingList(chatId, meetings, text, false);
         } catch (Exception e) {
             log.error("Schedule failed chatId={}", chatId, e);
             sendMain(chatId, "⚠️ Temporary problem connecting to OpenF1.");
@@ -178,15 +189,58 @@ public class F1TelegramBot implements SpringLongPollingBot, LongPollingSingleThr
         try {
             List<MeetingDto> meetings = raceInfoService.getFinishedMeetings();
             String text = raceInfoService.buildResultsListMessage(meetings, opts(chatId));
-            if (meetings.isEmpty()) {
-                sendMain(chatId, text);
-                return;
-            }
-            sendInline(chatId, text, KeyboardFactory.meetingsInline(meetings, true));
+            showMeetingList(chatId, meetings, text, true);
         } catch (Exception e) {
             log.error("Results failed chatId={}", chatId, e);
             sendMain(chatId, "⚠️ Temporary problem connecting to OpenF1.");
         }
+    }
+
+    private void showMeetingList(long chatId, List<MeetingDto> meetings, String text, boolean resultsOnly)
+            throws TelegramApiException {
+        if (meetings.isEmpty()) {
+            clearMeetingState(chatId);
+            sendMain(chatId, text);
+            return;
+        }
+
+        KeyboardFactory.MeetingKeyboard keyboard = KeyboardFactory.meetingsMenu(meetings);
+        chatMeetingButtons.put(chatId, keyboard.labelToMeetingKey());
+        chatResultsOnly.put(chatId, resultsOnly);
+        chatListKeyboard.put(chatId, keyboard.markup());
+        sendWithKeyboard(chatId, text, keyboard.markup());
+    }
+
+    private void handleMeetingSelection(long chatId, long meetingKey) throws TelegramApiException {
+        try {
+            boolean resultsOnly = Boolean.TRUE.equals(chatResultsOnly.get(chatId));
+            String detail = raceInfoService.buildMeetingDetailMessage(meetingKey, resultsOnly, opts(chatId));
+            boolean finished = raceInfoService.isRaceFinished(meetingKey);
+            ReplyKeyboardMarkup listKeyboard = chatListKeyboard.get(chatId);
+
+            // Keep race list on the bottom reply keyboard
+            if (listKeyboard != null) {
+                sendWithKeyboard(chatId, detail, listKeyboard);
+            } else {
+                sendMain(chatId, detail);
+            }
+
+            // Extra actions (Qualifying / Race results) as inline under the message
+            InlineKeyboardMarkup actions = KeyboardFactory.meetingActions(
+                    meetingKey, true, resultsOnly || finished);
+            if (actions != null) {
+                sendInline(chatId, "More for this weekend:", actions);
+            }
+        } catch (Exception e) {
+            log.error("Failed to load meeting detail. meetingKey={}", meetingKey, e);
+            sendMain(chatId, "⚠️ Failed to load data. Please try again later.");
+        }
+    }
+
+    private void clearMeetingState(long chatId) {
+        chatMeetingButtons.remove(chatId);
+        chatResultsOnly.remove(chatId);
+        chatListKeyboard.remove(chatId);
     }
 
     private void handleStandings(long chatId) {
