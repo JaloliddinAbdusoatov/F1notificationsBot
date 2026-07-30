@@ -8,16 +8,6 @@ import lombok.Setter;
 
 import java.time.Instant;
 
-/**
- * TZ 4.1: "users" table.
- *
- *  id          - Primary Key (auto-increment)
- *  chat_id     - Unique Telegram chat ID
- *  username    - Telegram username (nullable)
- *  first_name  - User first name (nullable) — required by TZ 3.1
- *  created_at  - First time the user opened the bot
- *  active      - Used for reminders (TZ 3.3: "all active users")
- */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -44,17 +34,41 @@ public class UserEntity {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    /**
-     * Reminders are sent only to "active" users (TZ 3.3).
-     * Can be set to false if the user blocks the bot (Sprint 5).
-     */
     @Column(name = "active", nullable = false)
     private boolean active = true;
+
+    @Column(name = "timezone", nullable = false, length = 64)
+    private String timezone = "UTC";
+
+    @Column(name = "notify_race", nullable = false)
+    private boolean notifyRace = true;
+
+    @Column(name = "notify_quali", nullable = false)
+    private boolean notifyQuali = true;
+
+    @Column(name = "notify_sprint", nullable = false)
+    private boolean notifySprint = true;
+
+    @Column(name = "favorite_driver_number")
+    private Integer favoriteDriverNumber;
+
+    @Column(name = "favorite_team", length = 64)
+    private String favoriteTeam;
+
+    /** Minutes before session start to send a reminder. */
+    @Column(name = "reminder_minutes_before", nullable = false)
+    private int reminderMinutesBefore = 15;
 
     @PrePersist
     void prePersist() {
         if (createdAt == null) {
             createdAt = Instant.now();
+        }
+        if (timezone == null || timezone.isBlank()) {
+            timezone = "UTC";
+        }
+        if (reminderMinutesBefore < 1) {
+            reminderMinutesBefore = 15;
         }
     }
 }

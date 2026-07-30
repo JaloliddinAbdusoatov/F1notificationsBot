@@ -48,7 +48,7 @@ public class CircuitService {
         }
 
         StringBuilder sb = new StringBuilder("🏟 Circuits\n\n")
-                .append("Select a circuit from the menu below for details 👇\n\n");
+                .append("Tap a circuit below for details 👇\n\n");
 
         int i = 1;
         for (CircuitSummary c : circuits) {

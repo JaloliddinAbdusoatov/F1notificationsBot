@@ -1,13 +1,18 @@
 # F1 Notification Bot
 
-Telegram bot for Formula 1 schedules, race results, and circuit information. Built with Spring Boot and the [OpenF1](https://openf1.org/) API.
+Telegram bot for Formula 1 schedules, race results, standings, circuits, and session reminders. Built with Spring Boot and the [OpenF1](https://openf1.org/) API.
 
 ## Features
 
-- **Schedule** — current season Grand Prix list; pick a weekend for Practice / Qualifying / Race times (UTC)
-- **Results** — finished races with classified positions and times
-- **Circuits** — season circuits plus length, year built, and F1 race lap record (static catalog where OpenF1 has no data)
-- **User registration** — `/start` stores the Telegram chat in PostgreSQL (for future reminders)
+- **Next Race** — upcoming GP with countdown and full weekend timetable
+- **Live Weekend** — today’s sessions and status during a race weekend
+- **Schedule** — season calendar (inline buttons); session times in your timezone
+- **Results** — finished race classifications; Qualifying via inline action
+- **Standings** — drivers’ and constructors’ championship (OpenF1 beta)
+- **Circuits** — season circuits + length, year built, F1 race lap record
+- **Reminders** — push alerts before Race / Qualifying / Sprint (configurable)
+- **Auto results** — broadcast when session results appear
+- **Settings** — timezone, notification toggles, favorite driver/team (highlighted with ⭐)
 
 ## Stack
 
@@ -34,11 +39,11 @@ Telegram bot for Formula 1 schedules, race results, and circuit information. Bui
 docker compose up -d
 ```
 
-This starts Postgres on host port **5434** (database `f1bot`, user/password `postgres`). Port 5434 avoids clashes with a local Postgres on 5432.
+Postgres is mapped to host port **5434** (database `f1bot`, user/password `postgres`).
 
 ### 2. Configure environment
 
-Copy the example values into a `.env` file in the project root (the file is gitignored):
+Create a `.env` file in the project root (gitignored):
 
 ```env
 BOT_TOKEN=your_bot_token_from_botfather
@@ -49,7 +54,7 @@ DB_USERNAME=postgres
 DB_PASSWORD=postgres
 
 SERVER_PORT=8081
-REMINDER_MINUTES_BEFORE=60
+REMINDER_MINUTES_BEFORE=15
 JPA_DDL_AUTO=update
 ```
 
@@ -59,7 +64,7 @@ JPA_DDL_AUTO=update
 ./mvnw spring-boot:run
 ```
 
-Or build and run the JAR:
+Or:
 
 ```bash
 ./mvnw -DskipTests package
@@ -68,15 +73,20 @@ java -jar target/f1-telegram-bot-0.0.1-SNAPSHOT.jar
 
 Open the bot in Telegram and send `/start`.
 
-## Bot commands & menu
+## Bot menu
 
-| Action | What it does |
+| Button | What it does |
 |--------|----------------|
-| `/start` | Register the user and show the main menu |
-| **Schedule** | Season race weekends → session timetable or results |
-| **Results** | Finished races only → classification |
-| **Circuits** | Circuit list → details (length, lap record, etc.) |
-| **⬅️ Back** | Return to the main menu |
+| `/start` | Register and show the main menu |
+| **Next Race** | Next GP + countdown |
+| **Live Weekend** | Current weekend session status |
+| **Schedule** | Season list → weekend timetable / results |
+| **Results** | Finished races → classification (+ Qualifying) |
+| **Standings** | Drivers & constructors championship |
+| **Circuits** | Circuit details |
+| **Settings** | Timezone, reminders, favorites |
+
+Race/circuit lists use **inline buttons** under the message so the reply keyboard stays compact and hideable.
 
 ## Configuration
 
@@ -86,28 +96,27 @@ Open the bot in Telegram and send `/start`.
 | `BOT_USERNAME` | *(required)* | Bot username without `@` |
 | `DB_URL` | `jdbc:postgresql://localhost:5434/f1bot` | JDBC URL |
 | `DB_USERNAME` / `DB_PASSWORD` | `postgres` | Database credentials |
-| `SERVER_PORT` | `8081` | HTTP port (health / actuators if added) |
+| `SERVER_PORT` | `8081` | HTTP port |
 | `OPENF1_BASE_URL` | `https://api.openf1.org/v1` | OpenF1 API base |
-| `REMINDER_MINUTES_BEFORE` | `60` | Minutes before race for reminders (when enabled) |
-| `JPA_DDL_AUTO` | `update` | Hibernate schema mode (`validate` recommended in production) |
-
-See `src/main/resources/application.yml` for the full property map.
+| `REMINDER_MINUTES_BEFORE` | `15` | Minutes before session start for reminders |
+| `JPA_DDL_AUTO` | `update` | Hibernate schema mode |
 
 ## Project layout
 
 ```
 src/main/java/testTgbot/F1notification/
-├── bot/           # Telegram bot handler & keyboards
-├── circuit/       # Circuit catalog & detail messages
+├── bot/           # Telegram handlers & keyboards
+├── circuit/       # Circuit catalog & messages
 ├── config/        # Bot properties
-├── openf1/        # OpenF1 WebClient, client, DTOs, race messages
-└── user/          # JPA user registration
+├── notify/        # Reminder / results schedulers & sender
+├── openf1/        # OpenF1 client, DTOs, race messages
+└── user/          # Users, preferences, timezones
 ```
 
 ## Notes
 
-- Session times from OpenF1 are shown in **UTC**.
-- Circuit length / year built / lap record come from a local catalog keyed by OpenF1 `circuit_key`, because those fields are not in the API.
+- Times are shown in the user’s chosen timezone (default UTC).
+- Circuit length / year built / lap record come from a local catalog keyed by OpenF1 `circuit_key`.
 - Keep `BOT_TOKEN` only in `.env` — never commit it.
 
 ## License

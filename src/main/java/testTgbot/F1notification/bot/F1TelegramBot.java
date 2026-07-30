@@ -2,22 +2,29 @@ package testTgbot.F1notification.bot;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import org.telegram.telegrambots.client.okhttp.OkHttpTelegramClient;
 import org.telegram.telegrambots.longpolling.interfaces.LongPollingUpdateConsumer;
 import org.telegram.telegrambots.longpolling.starter.SpringLongPollingBot;
 import org.telegram.telegrambots.longpolling.util.LongPollingSingleThreadUpdateConsumer;
+import org.telegram.telegrambots.meta.api.methods.AnswerCallbackQuery;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
+import org.telegram.telegrambots.meta.api.objects.CallbackQuery;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.User;
-import org.telegram.telegrambots.meta.api.objects.replykeyboard.ReplyKeyboardMarkup;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.ReplyKeyboard;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
 
 import testTgbot.F1notification.circuit.CircuitService;
 import testTgbot.F1notification.circuit.CircuitService.CircuitSummary;
 import testTgbot.F1notification.config.BotProperties;
+import testTgbot.F1notification.notify.TelegramNotifier;
+import testTgbot.F1notification.openf1.dto.DriverDto;
 import testTgbot.F1notification.openf1.dto.MeetingDto;
 import testTgbot.F1notification.openf1.dto.RaceInfoService;
+import testTgbot.F1notification.user.DisplayOptions;
+import testTgbot.F1notification.user.TimezoneCatalog;
+import testTgbot.F1notification.user.UserEntity;
 import testTgbot.F1notification.user.UserRegistrationService;
 
 import java.util.List;
@@ -32,25 +39,26 @@ public class F1TelegramBot implements SpringLongPollingBot, LongPollingSingleThr
     private static final int TELEGRAM_MAX_MESSAGE_LENGTH = 4000;
 
     private final BotProperties botProperties;
-    private final UserRegistrationService userRegistrationService;
+    private final UserRegistrationService users;
     private final RaceInfoService raceInfoService;
     private final CircuitService circuitService;
+    private final TelegramNotifier notifier;
     private final TelegramClient telegramClient;
 
-    private final Map<Long, Map<String, Long>> chatMeetingButtons = new ConcurrentHashMap<>();
-    private final Map<Long, Map<String, Integer>> chatCircuitButtons = new ConcurrentHashMap<>();
-    private final Map<Long, Boolean> chatResultsOnly = new ConcurrentHashMap<>();
-    private final Map<Long, ReplyKeyboardMarkup> chatListKeyboard = new ConcurrentHashMap<>();
+    /** Temporary map for favorite-team index → team name per chat. */
+    private final Map<Long, List<String>> chatTeamChoices = new ConcurrentHashMap<>();
 
     public F1TelegramBot(BotProperties botProperties,
-                          UserRegistrationService userRegistrationService,
-                          RaceInfoService raceInfoService,
-                          CircuitService circuitService) {
+                         UserRegistrationService users,
+                         RaceInfoService raceInfoService,
+                         CircuitService circuitService,
+                         TelegramNotifier notifier) {
         this.botProperties = botProperties;
-        this.userRegistrationService = userRegistrationService;
+        this.users = users;
         this.raceInfoService = raceInfoService;
         this.circuitService = circuitService;
-        this.telegramClient = new OkHttpTelegramClient(botProperties.token());
+        this.notifier = notifier;
+        this.telegramClient = notifier.client();
     }
 
     @Override
@@ -65,190 +73,362 @@ public class F1TelegramBot implements SpringLongPollingBot, LongPollingSingleThr
 
     @Override
     public void consume(Update update) {
-        if (!update.hasMessage() || !update.getMessage().hasText()) {
-            return;
-        }
-
-        long chatId = update.getMessage().getChatId();
-        String text = update.getMessage().getText().trim();
-        User from = update.getMessage().getFrom();
-
         try {
+            if (update.hasCallbackQuery()) {
+                handleCallback(update.getCallbackQuery());
+                return;
+            }
+            if (!update.hasMessage() || !update.getMessage().hasText()) {
+                return;
+            }
+
+            long chatId = update.getMessage().getChatId();
+            String text = update.getMessage().getText().trim();
+            User from = update.getMessage().getFrom();
+
             if (CMD_START.equals(text)) {
-                clearChatState(chatId);
                 handleStart(chatId, from);
             } else if (KeyboardFactory.BTN_BACK.equals(text)) {
-                clearChatState(chatId);
-                sendWithMainMenu(chatId, "Main menu. Choose Schedule, Results, or Circuits 👇");
+                chatTeamChoices.remove(chatId);
+                sendMain(chatId, "Main menu. Choose an option below 👇");
+            } else if (KeyboardFactory.BTN_NEXT.equals(text)) {
+                handleNextRace(chatId);
+            } else if (KeyboardFactory.BTN_LIVE.equals(text)) {
+                handleLiveWeekend(chatId);
             } else if (KeyboardFactory.BTN_SCHEDULE.equals(text)) {
                 handleSchedule(chatId);
             } else if (KeyboardFactory.BTN_RESULTS.equals(text)) {
                 handleResults(chatId);
+            } else if (KeyboardFactory.BTN_STANDINGS.equals(text)) {
+                handleStandings(chatId);
             } else if (KeyboardFactory.BTN_CIRCUITS.equals(text)) {
                 handleCircuits(chatId);
-            } else if (chatMeetingButtons.containsKey(chatId)
-                    && chatMeetingButtons.get(chatId).containsKey(text)) {
-                handleMeetingSelection(chatId, chatMeetingButtons.get(chatId).get(text));
-            } else if (chatCircuitButtons.containsKey(chatId)
-                    && chatCircuitButtons.get(chatId).containsKey(text)) {
-                handleCircuitSelection(chatId, chatCircuitButtons.get(chatId).get(text));
+            } else if (KeyboardFactory.BTN_SETTINGS.equals(text)) {
+                handleSettings(chatId);
+            } else if (KeyboardFactory.BTN_SET_NOTIF.equals(text)) {
+                handleNotificationsMenu(chatId);
+            } else if (KeyboardFactory.BTN_SET_TZ.equals(text)) {
+                handleTimezoneMenu(chatId);
+            } else if (KeyboardFactory.BTN_SET_REMINDER.equals(text)) {
+                handleReminderTimeMenu(chatId);
+            } else if (KeyboardFactory.BTN_SET_DRIVER.equals(text)) {
+                handleFavoriteDriverMenu(chatId);
+            } else if (KeyboardFactory.BTN_SET_TEAM.equals(text)) {
+                handleFavoriteTeamMenu(chatId);
             } else {
-                sendWithMainMenu(chatId, "Please use Schedule, Results, or Circuits from the menu below 👇");
+                sendMain(chatId, "Please use the menu buttons below 👇");
             }
-        } catch (TelegramApiException e) {
-            log.error("Failed to send Telegram message. chatId={}", chatId, e);
+        } catch (Exception e) {
+            log.error("Failed to process update", e);
         }
     }
 
     private void handleStart(long chatId, User from) throws TelegramApiException {
         String username = from != null ? from.getUserName() : null;
         String firstName = from != null ? from.getFirstName() : null;
-
-        userRegistrationService.registerIfNew(chatId, username, firstName);
+        users.registerIfNew(chatId, username, firstName);
 
         String welcomeText = """
                 🏁 Welcome to the F1 info bot!
 
-                • Schedule — season calendar
-                • Results — finished race results
-                • Circuits — circuit information
+                • Next Race / Live Weekend — quick status
+                • Schedule / Results / Standings / Circuits
+                • Settings — timezone, reminders, favorites
 
+                Reminders are on by default for Race, Qualifying, and Sprint.
                 Choose a button below 👇""";
 
-        sendWithMainMenu(chatId, welcomeText);
+        sendMain(chatId, welcomeText);
+    }
+
+    private void handleNextRace(long chatId) {
+        try {
+            sendMain(chatId, raceInfoService.buildNextRaceMessage(opts(chatId)));
+        } catch (Exception e) {
+            log.error("Next race failed chatId={}", chatId, e);
+            sendMain(chatId, "⚠️ Could not load the next race.");
+        }
+    }
+
+    private void handleLiveWeekend(long chatId) {
+        try {
+            sendMain(chatId, raceInfoService.buildLiveWeekendMessage(opts(chatId)));
+        } catch (Exception e) {
+            log.error("Live weekend failed chatId={}", chatId, e);
+            sendMain(chatId, "⚠️ Could not load live weekend info.");
+        }
     }
 
     private void handleSchedule(long chatId) throws TelegramApiException {
         try {
-            clearCircuitState(chatId);
             List<MeetingDto> meetings = raceInfoService.getCurrentSeasonMeetings();
-            String text = raceInfoService.buildScheduleMessage(meetings);
-            showMeetingList(chatId, meetings, text, false);
+            String text = raceInfoService.buildScheduleMessage(meetings, opts(chatId));
+            if (meetings.isEmpty()) {
+                sendMain(chatId, text);
+                return;
+            }
+            sendInline(chatId, text, KeyboardFactory.meetingsInline(meetings, false));
         } catch (Exception e) {
-            log.error("Failed to load schedule. chatId={}", chatId, e);
-            sendWithMainMenu(chatId, "⚠️ Temporary problem connecting to OpenF1. Please try again later.");
+            log.error("Schedule failed chatId={}", chatId, e);
+            sendMain(chatId, "⚠️ Temporary problem connecting to OpenF1.");
         }
     }
 
     private void handleResults(long chatId) throws TelegramApiException {
         try {
-            clearCircuitState(chatId);
             List<MeetingDto> meetings = raceInfoService.getFinishedMeetings();
-            String text = raceInfoService.buildResultsListMessage(meetings);
-            showMeetingList(chatId, meetings, text, true);
+            String text = raceInfoService.buildResultsListMessage(meetings, opts(chatId));
+            if (meetings.isEmpty()) {
+                sendMain(chatId, text);
+                return;
+            }
+            sendInline(chatId, text, KeyboardFactory.meetingsInline(meetings, true));
         } catch (Exception e) {
-            log.error("Failed to load results. chatId={}", chatId, e);
-            sendWithMainMenu(chatId, "⚠️ Temporary problem connecting to OpenF1. Please try again later.");
+            log.error("Results failed chatId={}", chatId, e);
+            sendMain(chatId, "⚠️ Temporary problem connecting to OpenF1.");
+        }
+    }
+
+    private void handleStandings(long chatId) {
+        try {
+            sendMain(chatId, raceInfoService.buildStandingsMessage(opts(chatId)));
+        } catch (Exception e) {
+            log.error("Standings failed chatId={}", chatId, e);
+            sendMain(chatId, "⚠️ Could not load championship standings.");
         }
     }
 
     private void handleCircuits(long chatId) throws TelegramApiException {
         try {
-            clearMeetingState(chatId);
             List<CircuitSummary> circuits = circuitService.getSeasonCircuits();
             String text = circuitService.buildCircuitsListMessage(circuits);
-
             if (circuits.isEmpty()) {
-                sendWithMainMenu(chatId, truncate(text));
+                sendMain(chatId, text);
                 return;
             }
-
-            KeyboardFactory.CircuitKeyboard keyboard = KeyboardFactory.circuitsMenu(circuits);
-            chatCircuitButtons.put(chatId, keyboard.labelToCircuitKey());
-            chatListKeyboard.put(chatId, keyboard.markup());
-
-            SendMessage message = SendMessage.builder()
-                    .chatId(chatId)
-                    .text(truncate(text))
-                    .replyMarkup(keyboard.markup())
-                    .build();
-            telegramClient.execute(message);
+            sendInline(chatId, text, KeyboardFactory.circuitsInline(circuits));
         } catch (Exception e) {
-            log.error("Failed to load circuits. chatId={}", chatId, e);
-            sendWithMainMenu(chatId, "⚠️ Failed to load the circuits list.");
+            log.error("Circuits failed chatId={}", chatId, e);
+            sendMain(chatId, "⚠️ Failed to load the circuits list.");
         }
     }
 
-    private void showMeetingList(long chatId, List<MeetingDto> meetings, String text, boolean resultsOnly)
-            throws TelegramApiException {
-        if (meetings.isEmpty()) {
-            clearChatState(chatId);
-            sendWithMainMenu(chatId, truncate(text));
+    private void handleSettings(long chatId) throws TelegramApiException {
+        users.registerIfNew(chatId, null, null);
+        UserEntity user = users.requireUser(chatId);
+        String text = settingsSummary(user);
+        sendWithKeyboard(chatId, text, KeyboardFactory.settingsMenu());
+    }
+
+    private void handleNotificationsMenu(long chatId) throws TelegramApiException {
+        UserEntity user = users.requireUser(chatId);
+        String text = "🔔 Notification preferences\n\nTap to toggle:";
+        sendInline(chatId, text, KeyboardFactory.notificationsInline(user));
+    }
+
+    private void handleTimezoneMenu(long chatId) throws TelegramApiException {
+        UserEntity user = users.requireUser(chatId);
+        String text = "🌐 Choose your timezone\n\nCurrent: "
+                + TimezoneCatalog.labelForZoneId(user.getTimezone());
+        sendInline(chatId, text, KeyboardFactory.timezoneInline());
+    }
+
+    private void handleReminderTimeMenu(long chatId) throws TelegramApiException {
+        UserEntity user = users.requireUser(chatId);
+        String text = "⏱ Reminder lead time\n\nCurrent: "
+                + user.getReminderMinutesBefore()
+                + " minutes before session start.\nTap a new value:";
+        sendInline(chatId, text, KeyboardFactory.reminderTimeInline(user.getReminderMinutesBefore()));
+    }
+
+    private void handleFavoriteDriverMenu(long chatId) throws TelegramApiException {
+        List<DriverDto> drivers = raceInfoService.listDriversForFavorites();
+        if (drivers.isEmpty()) {
+            sendWithKeyboard(chatId, "⚠️ Driver list unavailable right now.", KeyboardFactory.settingsMenu());
+            return;
+        }
+        sendInline(chatId, "⭐ Pick your favorite driver:", KeyboardFactory.driversInline(drivers));
+    }
+
+    private void handleFavoriteTeamMenu(long chatId) throws TelegramApiException {
+        List<String> teams = raceInfoService.listTeamsForFavorites();
+        if (teams.isEmpty()) {
+            sendWithKeyboard(chatId, "⚠️ Team list unavailable right now.", KeyboardFactory.settingsMenu());
+            return;
+        }
+        chatTeamChoices.put(chatId, teams);
+        sendInline(chatId, "⭐ Pick your favorite team:", KeyboardFactory.teamsInline(teams));
+    }
+
+    private void handleCallback(CallbackQuery query) throws TelegramApiException {
+        String data = query.getData();
+        long chatId = query.getMessage().getChatId();
+        String callbackId = query.getId();
+
+        users.registerIfNew(chatId,
+                query.getFrom() != null ? query.getFrom().getUserName() : null,
+                query.getFrom() != null ? query.getFrom().getFirstName() : null);
+
+        if (data == null) {
+            answerCallback(callbackId, null);
             return;
         }
 
-        KeyboardFactory.MeetingKeyboard keyboard = KeyboardFactory.meetingsMenu(meetings);
-        chatMeetingButtons.put(chatId, keyboard.labelToMeetingKey());
-        chatResultsOnly.put(chatId, resultsOnly);
-        chatListKeyboard.put(chatId, keyboard.markup());
+        try {
+            if (data.startsWith(CallbackData.SCH)) {
+                long meetingKey = Long.parseLong(data.substring(CallbackData.SCH.length()));
+                String detail = raceInfoService.buildMeetingDetailMessage(meetingKey, false, opts(chatId));
+                boolean finished = raceInfoService.isRaceFinished(meetingKey);
+                sendInline(chatId, detail, KeyboardFactory.meetingActions(meetingKey, true, finished));
+                answerCallback(callbackId, null);
+            } else if (data.startsWith(CallbackData.RES)) {
+                long meetingKey = Long.parseLong(data.substring(CallbackData.RES.length()));
+                String detail = raceInfoService.buildMeetingDetailMessage(meetingKey, true, opts(chatId));
+                sendInline(chatId, detail, KeyboardFactory.meetingActions(meetingKey, true, false));
+                answerCallback(callbackId, null);
+            } else if (data.startsWith(CallbackData.QUA)) {
+                long meetingKey = Long.parseLong(data.substring(CallbackData.QUA.length()));
+                String detail = raceInfoService.buildQualifyingResultsMessage(meetingKey, opts(chatId));
+                sendInline(chatId, detail, KeyboardFactory.meetingActions(meetingKey, false, true));
+                answerCallback(callbackId, null);
+            } else if (data.startsWith(CallbackData.CIR)) {
+                int circuitKey = Integer.parseInt(data.substring(CallbackData.CIR.length()));
+                sendMain(chatId, circuitService.buildCircuitDetailMessage(circuitKey));
+                answerCallback(callbackId, null);
+            } else if (data.startsWith(CallbackData.SET_TZ)) {
+                String code = data.substring(CallbackData.SET_TZ.length());
+                String zone = TimezoneCatalog.OPTIONS.get(code);
+                if (zone != null) {
+                    users.setTimezone(chatId, zone);
+                    answerCallback(callbackId, "Timezone: " + code);
+                    sendWithKeyboard(chatId, settingsSummary(users.requireUser(chatId)), KeyboardFactory.settingsMenu());
+                } else {
+                    answerCallback(callbackId, "Unknown timezone");
+                }
+            } else if (data.startsWith(CallbackData.SET_RM)) {
+                int minutes = Integer.parseInt(data.substring(CallbackData.SET_RM.length()));
+                if (!KeyboardFactory.REMINDER_MINUTE_OPTIONS.contains(minutes)) {
+                    answerCallback(callbackId, "Invalid value");
+                    return;
+                }
+                users.setReminderMinutesBefore(chatId, minutes);
+                answerCallback(callbackId, "Reminder: " + minutes + " min");
+                sendWithKeyboard(chatId, settingsSummary(users.requireUser(chatId)), KeyboardFactory.settingsMenu());
+            } else if (CallbackData.SET_NR.equals(data)) {
+                UserEntity user = users.requireUser(chatId);
+                users.setNotifyRace(chatId, !user.isNotifyRace());
+                answerCallback(callbackId, "Race reminders updated");
+                sendInline(chatId, "🔔 Notification preferences\n\nTap to toggle:",
+                        KeyboardFactory.notificationsInline(users.requireUser(chatId)));
+            } else if (CallbackData.SET_NQ.equals(data)) {
+                UserEntity user = users.requireUser(chatId);
+                users.setNotifyQuali(chatId, !user.isNotifyQuali());
+                answerCallback(callbackId, "Quali reminders updated");
+                sendInline(chatId, "🔔 Notification preferences\n\nTap to toggle:",
+                        KeyboardFactory.notificationsInline(users.requireUser(chatId)));
+            } else if (CallbackData.SET_NS.equals(data)) {
+                UserEntity user = users.requireUser(chatId);
+                users.setNotifySprint(chatId, !user.isNotifySprint());
+                answerCallback(callbackId, "Sprint reminders updated");
+                sendInline(chatId, "🔔 Notification preferences\n\nTap to toggle:",
+                        KeyboardFactory.notificationsInline(users.requireUser(chatId)));
+            } else if (data.startsWith(CallbackData.SET_FD)) {
+                int number = Integer.parseInt(data.substring(CallbackData.SET_FD.length()));
+                users.setFavoriteDriver(chatId, number);
+                answerCallback(callbackId, "Favorite driver saved");
+                sendWithKeyboard(chatId, settingsSummary(users.requireUser(chatId)), KeyboardFactory.settingsMenu());
+            } else if (data.startsWith(CallbackData.SET_FT)) {
+                int index = Integer.parseInt(data.substring(CallbackData.SET_FT.length()));
+                List<String> teams = chatTeamChoices.getOrDefault(chatId, List.of());
+                if (index >= 0 && index < teams.size()) {
+                    users.setFavoriteTeam(chatId, teams.get(index));
+                    answerCallback(callbackId, "Favorite team saved");
+                    sendWithKeyboard(chatId, settingsSummary(users.requireUser(chatId)), KeyboardFactory.settingsMenu());
+                } else {
+                    answerCallback(callbackId, "Team expired — open menu again");
+                }
+            } else if (CallbackData.SET_FC.equals(data)) {
+                users.setFavoriteDriver(chatId, null);
+                users.setFavoriteTeam(chatId, null);
+                answerCallback(callbackId, "Favorites cleared");
+                sendWithKeyboard(chatId, settingsSummary(users.requireUser(chatId)), KeyboardFactory.settingsMenu());
+            } else {
+                answerCallback(callbackId, "Unknown action");
+            }
+        } catch (Exception e) {
+            log.error("Callback failed data={} chatId={}", data, chatId, e);
+            answerCallback(callbackId, "Something went wrong");
+            sendMain(chatId, "⚠️ Failed to load data. Please try again.");
+        }
+    }
 
-        SendMessage message = SendMessage.builder()
+    private String settingsSummary(UserEntity user) {
+        String driver = user.getFavoriteDriverNumber() != null
+                ? "#" + user.getFavoriteDriverNumber()
+                : "none";
+        String team = user.getFavoriteTeam() != null ? user.getFavoriteTeam() : "none";
+        return """
+                ⚙️ Settings
+
+                🌐 Timezone: %s
+                🔔 Race: %s | Quali: %s | Sprint: %s
+                ⏱ Reminder: %d minutes before
+                ⭐ Driver: %s
+                ⭐ Team: %s
+                """.formatted(
+                TimezoneCatalog.labelForZoneId(user.getTimezone()),
+                onOff(user.isNotifyRace()),
+                onOff(user.isNotifyQuali()),
+                onOff(user.isNotifySprint()),
+                user.getReminderMinutesBefore(),
+                driver,
+                team
+        ).trim();
+    }
+
+    private static String onOff(boolean value) {
+        return value ? "ON" : "OFF";
+    }
+
+    private DisplayOptions opts(long chatId) {
+        return users.displayOptions(chatId);
+    }
+
+    private void sendMain(long chatId, String text) {
+        notifier.send(chatId, truncate(text), KeyboardFactory.mainMenu());
+    }
+
+    private void sendWithKeyboard(long chatId, String text, ReplyKeyboard keyboard) throws TelegramApiException {
+        telegramClient.execute(SendMessage.builder()
                 .chatId(chatId)
                 .text(truncate(text))
-                .replyMarkup(keyboard.markup())
-                .build();
-        telegramClient.execute(message);
+                .replyMarkup(keyboard)
+                .build());
     }
 
-    private void handleMeetingSelection(long chatId, long meetingKey) throws TelegramApiException {
-        try {
-            boolean resultsOnly = Boolean.TRUE.equals(chatResultsOnly.get(chatId));
-            String detail = raceInfoService.buildMeetingDetailMessage(meetingKey, resultsOnly);
-            sendWithCurrentListOrMain(chatId, detail);
-        } catch (Exception e) {
-            log.error("Failed to load meeting detail. meetingKey={}", meetingKey, e);
-            sendWithMainMenu(chatId, "⚠️ Failed to load data. Please try again later.");
-        }
-    }
-
-    private void handleCircuitSelection(long chatId, int circuitKey) throws TelegramApiException {
-        try {
-            String detail = circuitService.buildCircuitDetailMessage(circuitKey);
-            sendWithCurrentListOrMain(chatId, detail);
-        } catch (Exception e) {
-            log.error("Failed to load circuit detail. circuitKey={}", circuitKey, e);
-            sendWithMainMenu(chatId, "⚠️ Failed to load circuit information.");
-        }
-    }
-
-    private void sendWithCurrentListOrMain(long chatId, String text) throws TelegramApiException {
-        ReplyKeyboardMarkup listKeyboard = chatListKeyboard.get(chatId);
+    private void sendInline(long chatId, String text, InlineKeyboardMarkup inline) throws TelegramApiException {
         SendMessage.SendMessageBuilder builder = SendMessage.builder()
                 .chatId(chatId)
                 .text(truncate(text));
-        if (listKeyboard != null) {
-            builder.replyMarkup(listKeyboard);
-        } else {
-            builder.replyMarkup(KeyboardFactory.mainMenu());
+        if (inline != null && inline.getKeyboard() != null && !inline.getKeyboard().isEmpty()) {
+            builder.replyMarkup(inline);
         }
         telegramClient.execute(builder.build());
     }
 
-    private void clearMeetingState(long chatId) {
-        chatMeetingButtons.remove(chatId);
-        chatResultsOnly.remove(chatId);
-    }
-
-    private void clearCircuitState(long chatId) {
-        chatCircuitButtons.remove(chatId);
-    }
-
-    private void clearChatState(long chatId) {
-        clearMeetingState(chatId);
-        clearCircuitState(chatId);
-        chatListKeyboard.remove(chatId);
-    }
-
-    private void sendWithMainMenu(long chatId, String text) throws TelegramApiException {
-        SendMessage message = SendMessage.builder()
-                .chatId(chatId)
-                .text(text)
-                .replyMarkup(KeyboardFactory.mainMenu())
-                .build();
-        telegramClient.execute(message);
+    private void answerCallback(String callbackId, String text) throws TelegramApiException {
+        AnswerCallbackQuery.AnswerCallbackQueryBuilder builder = AnswerCallbackQuery.builder()
+                .callbackQueryId(callbackId);
+        if (text != null) {
+            builder.text(text);
+        }
+        telegramClient.execute(builder.build());
     }
 
     private String truncate(String text) {
+        if (text == null) {
+            return "";
+        }
         if (text.length() <= TELEGRAM_MAX_MESSAGE_LENGTH) {
             return text;
         }
