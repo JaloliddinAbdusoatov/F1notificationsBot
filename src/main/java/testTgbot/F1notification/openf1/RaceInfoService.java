@@ -1,10 +1,15 @@
-package testTgbot.F1notification.openf1.dto;
+package testTgbot.F1notification.openf1;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import testTgbot.F1notification.openf1.OpenF1Client;
+import testTgbot.F1notification.openf1.dto.ChampionshipDriverDto;
+import testTgbot.F1notification.openf1.dto.ChampionshipTeamDto;
+import testTgbot.F1notification.openf1.dto.DriverDto;
+import testTgbot.F1notification.openf1.dto.MeetingDto;
+import testTgbot.F1notification.openf1.dto.SessionDto;
+import testTgbot.F1notification.openf1.dto.SessionResultDto;
 import testTgbot.F1notification.user.DisplayOptions;
 
 import java.time.Duration;

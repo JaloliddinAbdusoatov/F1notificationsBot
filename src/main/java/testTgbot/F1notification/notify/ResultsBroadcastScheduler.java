@@ -8,7 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import testTgbot.F1notification.openf1.OpenF1Client;
 import testTgbot.F1notification.openf1.dto.DriverDto;
 import testTgbot.F1notification.openf1.dto.MeetingDto;
-import testTgbot.F1notification.openf1.dto.RaceInfoService;
+import testTgbot.F1notification.openf1.RaceInfoService;
 import testTgbot.F1notification.openf1.dto.SessionDto;
 import testTgbot.F1notification.openf1.dto.SessionResultDto;
 import testTgbot.F1notification.user.DisplayOptions;

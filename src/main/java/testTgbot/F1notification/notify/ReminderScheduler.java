@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 import testTgbot.F1notification.config.BotProperties;
 import testTgbot.F1notification.openf1.OpenF1Client;
 import testTgbot.F1notification.openf1.dto.MeetingDto;
-import testTgbot.F1notification.openf1.dto.RaceInfoService;
+import testTgbot.F1notification.openf1.RaceInfoService;
 import testTgbot.F1notification.openf1.dto.SessionDto;
 import testTgbot.F1notification.user.DisplayOptions;
 import testTgbot.F1notification.user.UserEntity;
