@@ -15,6 +15,7 @@ import testTgbot.F1notification.openf1.dto.SessionResultDto;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.stream.IntStream;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -175,19 +176,16 @@ public class OpenF1Client {
                 .toList();
     }
 
-    /** Recently finished Race / Qualifying / Sprint sessions that may have results. */
-    public List<SessionDto> getRecentlyFinishedResultSessions(int year, Duration lookback) {
-        OffsetDateTime now = OffsetDateTime.now();
+    /** Recently finished sessions that may have results. */
+    public List<SessionDto> getRecentlyFinishedResultSessions(OffsetDateTime now, Duration lookback) {
         OffsetDateTime since = now.minus(lookback);
-        return fetchSessions(year).stream()
-                .filter(s -> s.sessionKey() != null)
-                .filter(s -> {
-                    String name = s.sessionName();
-                    return "Race".equalsIgnoreCase(name)
-                            || "Qualifying".equalsIgnoreCase(name)
-                            || "Sprint".equalsIgnoreCase(name);
-                })
-                .filter(s -> s.dateEnd() != null && s.dateEnd().isBefore(now) && s.dateEnd().isAfter(since))
+        return IntStream.rangeClosed(since.getYear(), now.getYear())
+                .boxed()
+                .flatMap(year -> fetchSessions(year).stream())
+                .filter(s -> s.sessionKey() != null && s.sessionName() != null)
+                .filter(s -> REMINDER_SESSIONS.stream().anyMatch(name -> name.equalsIgnoreCase(s.sessionName())))
+                .filter(s -> !Boolean.TRUE.equals(s.isCancelled()))
+                .filter(s -> s.dateEnd() != null && !s.dateEnd().isAfter(now) && !s.dateEnd().isBefore(since))
                 .toList();
     }
 

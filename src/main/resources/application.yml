@@ -32,6 +32,7 @@ server:
 bot:
   token: ${BOT_TOKEN}
   username: ${BOT_USERNAME}
+  results-lookback: ${RESULTS_LOOKBACK:6h}
   # Minutes before race start to send a reminder
   reminder-minutes-before: ${REMINDER_MINUTES_BEFORE:15}
 

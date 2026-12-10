@@ -253,11 +253,12 @@ public class RaceInfoService {
                 + "⏳ " + countdown(session.dateStart());
     }
 
-    public String buildSessionResultsBroadcast(SessionDto session, MeetingDto meeting, DisplayOptions opts) {
+    public String buildSessionResultsBroadcast(SessionDto session, MeetingDto meeting, DisplayOptions opts,
+                                               List<SessionResultDto> results, List<DriverDto> drivers) {
         String title = meeting != null ? meetingTitle(meeting) : "F1 weekend";
         String kind = session.sessionName() != null ? session.sessionName() : "Session";
         return "📢 " + kind + " results are in!\n\n"
-                + buildResultsForSession(title, session, kind, opts);
+                + buildResultsForSession(title, session, kind, opts, results, drivers);
     }
 
     public List<DriverDto> listDriversForFavorites() {
@@ -311,14 +312,20 @@ public class RaceInfoService {
     }
 
     private String buildResultsForSession(String title, SessionDto session, String label, DisplayOptions opts) {
+        List<SessionResultDto> results = openF1Client.getSessionResults(session.sessionKey());
+        List<DriverDto> drivers = results.isEmpty() ? List.of() : openF1Client.getDrivers(session.sessionKey());
+        return buildResultsForSession(title, session, label, opts, results, drivers);
+    }
+
+    private String buildResultsForSession(String title, SessionDto session, String label, DisplayOptions opts,
+                                          List<SessionResultDto> results, List<DriverDto> drivers) {
         String dateLine = "🗓 " + label + " date: " + formatDate(session.dateStart(), opts.zoneId()) + "\n\n";
 
-        List<SessionResultDto> results = openF1Client.getSessionResults(session.sessionKey());
         if (results.isEmpty()) {
             return "🏆 " + title + " — " + label + "\n" + dateLine + "Results have not been published yet.";
         }
 
-        Map<Integer, DriverDto> driversByNumber = openF1Client.getDrivers(session.sessionKey()).stream()
+        Map<Integer, DriverDto> driversByNumber = drivers.stream()
                 .filter(d -> d.driverNumber() != null)
                 .collect(Collectors.toMap(DriverDto::driverNumber, d -> d, (a, b) -> a));
 
