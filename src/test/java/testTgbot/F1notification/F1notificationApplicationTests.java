@@ -15,6 +15,7 @@ import testTgbot.F1notification.notify.NotificationLogEntity.Kind;
 import testTgbot.F1notification.notify.TelegramNotifier;
 import testTgbot.F1notification.notify.TelegramNotifier.DeliveryResult;
 import testTgbot.F1notification.openf1.OpenF1Client;
+import testTgbot.F1notification.user.UserRegistrationService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.times;
@@ -44,6 +45,23 @@ class F1notificationApplicationTests {
 
     @Autowired
     private NotificationDelivery delivery;
+
+    @Autowired
+    private UserRegistrationService users;
+
+    @Test
+    void storesLanguageIndependentlyFromTimezone() {
+        long chatId = 314159L;
+        users.registerIfNew(chatId, null, null);
+        assertThat(users.requireUser(chatId).getLanguage()).isEqualTo("en");
+
+        users.setLanguage(chatId, "uz");
+        users.setTimezone(chatId, "Asia/Tashkent");
+        users.setLanguage(chatId, "ru");
+
+        assertThat(users.requireUser(chatId).getLanguage()).isEqualTo("ru");
+        assertThat(users.requireUser(chatId).getTimezone()).isEqualTo("Asia/Tashkent");
+    }
 
     @Test
     void contextLoads() {

@@ -8,10 +8,9 @@ import org.springframework.beans.factory.annotation.Value;
 import testTgbot.F1notification.openf1.OpenF1Client;
 import testTgbot.F1notification.openf1.dto.DriverDto;
 import testTgbot.F1notification.openf1.dto.MeetingDto;
-import testTgbot.F1notification.openf1.RaceInfoService;
+import testTgbot.F1notification.bot.NotificationScreens;
 import testTgbot.F1notification.openf1.dto.SessionDto;
 import testTgbot.F1notification.openf1.dto.SessionResultDto;
-import testTgbot.F1notification.user.DisplayOptions;
 import testTgbot.F1notification.user.UserEntity;
 import testTgbot.F1notification.user.UserRegistrationService;
 
@@ -25,20 +24,20 @@ import java.util.List;
 public class ResultsBroadcastScheduler {
 
     private final OpenF1Client openF1Client;
-    private final RaceInfoService raceInfoService;
+    private final NotificationScreens screens;
     private final UserRegistrationService userRegistrationService;
     private final NotificationDelivery notificationDelivery;
     private final NotificationLogRepository notificationLogRepository;
     private final Duration lookback;
 
     public ResultsBroadcastScheduler(OpenF1Client openF1Client,
-                                     RaceInfoService raceInfoService,
+                                     NotificationScreens screens,
                                      UserRegistrationService userRegistrationService,
                                      NotificationDelivery notificationDelivery,
                                      NotificationLogRepository notificationLogRepository,
                                      @Value("${bot.results-lookback:6h}") Duration lookback) {
         this.openF1Client = openF1Client;
-        this.raceInfoService = raceInfoService;
+        this.screens = screens;
         this.userRegistrationService = userRegistrationService;
         this.notificationDelivery = notificationDelivery;
         this.notificationLogRepository = notificationLogRepository;
@@ -81,10 +80,8 @@ public class ResultsBroadcastScheduler {
 
             int sent = 0;
             for (UserEntity user : recipients) {
-                String text = raceInfoService.buildSessionResultsBroadcast(
-                        session, meeting, DisplayOptions.from(user), results, drivers);
                 if (notificationDelivery.send(session.sessionKey(), NotificationLogEntity.Kind.RESULTS,
-                        user.getChatId(), text)) {
+                        user.getChatId(), screens.results(session, meeting, user, results, drivers))) {
                     sent++;
                 }
             }

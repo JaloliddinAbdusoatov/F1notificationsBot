@@ -114,7 +114,8 @@ public class F1TelegramBot implements SpringLongPollingBot, LongPollingUpdateCon
             var user = user(chatId, from);
             language = language(user);
             if ("start".equals(command)) {
-                send(chatId, MessageTemplates.card(text.get(language, "menu"), "", ""), KeyboardFactory.mainMenu());
+                send(chatId, MessageTemplates.card(text.get(language, "menu"),
+                        text.get(language, "welcome.hello"), ""), KeyboardFactory.mainMenu());
             }
             if (route != null && SLOW.contains(route.action())) {
                 typing(chatId);

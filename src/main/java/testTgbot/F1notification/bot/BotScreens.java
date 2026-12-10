@@ -105,8 +105,9 @@ public class BotScreens {
         if (gp.circuitKey() != null) {
             actions.add(button(MessageTemplates.CIRCUIT + " " + text.get(language, "circuit.info"), CIRCUIT, gp.circuitKey(), "n", 0));
         }
-        actions.add(button(SCHEDULE + " " + text.get(language, "schedule.full"), LIST, "s", 0));
-        return screen(html, actions, back(language, HOME));
+        return screen(html, actions,
+                row(button(SCHEDULE + " " + text.get(language, "schedule.full"), LIST, "s", 0)),
+                back(language, HOME));
     }
 
     private Screen live(DisplayOptions options, Language language, OffsetDateTime now) {
@@ -159,12 +160,28 @@ public class BotScreens {
                         && !Boolean.TRUE.equals(session.isCancelled()))
                 .filter(session -> session.dateEnd() != null && !session.dateEnd().isAfter(now)).toList();
         var rows = new ArrayList<InlineKeyboardRow>();
+        String html = cards.weekend(gp, sessions, options, language, now, false);
+        SessionDto featured = "r".equals(mode)
+                ? available.stream().filter(session -> "Race".equals(session.sessionName())).findFirst().orElse(null)
+                : null;
+        if (featured != null) {
+            var results = openF1.getSessionResults(featured.sessionKey());
+            var drivers = results.isEmpty() ? List.<DriverDto>of() : openF1.getDrivers(featured.sessionKey());
+            html = tables.classification(gp, featured, results, drivers, options, language, false, false);
+            if (results.size() > 10) {
+                rows.add(row(button(text.get(language, "results.full"), CLASSIFY,
+                        mode, page, meetingKey, featured.sessionKey(), 1)));
+            }
+        }
         for (SessionDto session : available) {
+            if (session == featured) {
+                continue;
+            }
             rows.add(row(button(RaceCards.icon(session.sessionName()) + " " + text.session(language, session.sessionName(), false),
                     CLASSIFY, mode, page, meetingKey, session.sessionKey(), 0)));
         }
         rows.add(back(language, LIST, mode, page));
-        return new Screen(cards.weekend(gp, sessions, options, language, now, false), markup(rows));
+        return new Screen(html, markup(rows));
     }
 
     private Screen classification(CallbackData route, DisplayOptions options, Language language) {
@@ -174,9 +191,9 @@ public class BotScreens {
         boolean broadcast = route.is(0, "b");
         var back = broadcast ? back(language, LIST, "r", 0)
                 : back(language, MEETING, route.arg(0), route.arg(1), meetingKey);
-        var meeting = openF1.getMeeting(meetingKey).orElse(null);
-        var session = openF1.getSessionsByMeeting(meetingKey).stream()
-                .filter(s -> s.sessionKey() != null && s.sessionKey() == sessionKey).findFirst();
+        var meeting = meetingKey > 0 ? openF1.getMeeting(meetingKey).orElse(null) : null;
+        var session = meetingKey > 0 ? openF1.getSessionsByMeeting(meetingKey).stream()
+                .filter(s -> s.sessionKey() != null && s.sessionKey() == sessionKey).findFirst() : openF1.getSession(sessionKey);
         if (session.isEmpty()) {
             return screen(card(text.get(language, "results"), text.get(language, "results.empty"), ""), back);
         }

@@ -4,7 +4,8 @@ import org.junit.jupiter.api.Test;
 import testTgbot.F1notification.notify.NotificationLogEntity.Kind;
 import testTgbot.F1notification.notify.TelegramNotifier.DeliveryResult;
 import testTgbot.F1notification.openf1.OpenF1Client;
-import testTgbot.F1notification.openf1.RaceInfoService;
+import testTgbot.F1notification.bot.NotificationScreens;
+import testTgbot.F1notification.bot.BotScreens.Screen;
 import testTgbot.F1notification.openf1.dto.SessionDto;
 import testTgbot.F1notification.openf1.dto.SessionResultDto;
 import testTgbot.F1notification.user.UserEntity;
@@ -31,7 +32,7 @@ class ResultsBroadcastSchedulerTests {
     private static final Duration LOOKBACK = Duration.ofHours(6);
 
     private final OpenF1Client openF1 = mock(OpenF1Client.class);
-    private final RaceInfoService messages = mock(RaceInfoService.class);
+    private final NotificationScreens messages = mock(NotificationScreens.class);
     private final UserRegistrationService users = mock(UserRegistrationService.class);
     private final TelegramNotifier notifier = mock(TelegramNotifier.class);
     private final NotificationLogRepository logs = mock(NotificationLogRepository.class);
@@ -45,9 +46,9 @@ class ResultsBroadcastSchedulerTests {
         when(openF1.getSessionResults(SESSION_KEY)).thenReturn(List.of(), List.of(result));
         when(openF1.getDrivers(SESSION_KEY)).thenReturn(List.of());
         when(users.findAllActive()).thenReturn(List.of(user(11L), user(12L)));
-        when(messages.buildSessionResultsBroadcast(eq(session), isNull(), any(), eq(List.of(result)), eq(List.of())))
-                .thenReturn("Result");
-        when(notifier.sendBulk(anyLong(), eq("Result"))).thenReturn(DeliveryResult.SENT);
+        when(messages.results(eq(session), isNull(), any(), eq(List.of(result)), eq(List.of())))
+                .thenReturn(new Screen("Result", null));
+        when(notifier.sendHtml(anyLong(), eq("Result"), isNull(), eq(true))).thenReturn(DeliveryResult.SENT);
 
         Set<Long> claimedChats = new HashSet<>();
         when(logs.existsBySessionKeyAndKindAndChatId(eq(SESSION_KEY), eq(Kind.RESULTS), anyLong()))
@@ -65,8 +66,8 @@ class ResultsBroadcastSchedulerTests {
 
         verify(openF1, times(2)).getSessionResults(SESSION_KEY);
         verify(openF1).getDrivers(SESSION_KEY);
-        verify(notifier).sendBulk(11L, "Result");
-        verify(notifier).sendBulk(12L, "Result");
+        verify(notifier).sendHtml(11L, "Result", null, true);
+        verify(notifier).sendHtml(12L, "Result", null, true);
     }
 
     @Test

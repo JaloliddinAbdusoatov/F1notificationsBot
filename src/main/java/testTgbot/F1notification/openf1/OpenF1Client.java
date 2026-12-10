@@ -29,7 +29,7 @@ import java.util.stream.Collectors;
 public class OpenF1Client {
 
     private static final Set<String> REMINDER_SESSIONS = Set.of(
-            "Race", "Qualifying", "Sprint", "Sprint Qualifying"
+            "Race", "Qualifying", "Sprint", "Sprint Qualifying", "Sprint Shootout"
     );
 
     private final RestClient restClient;
@@ -37,6 +37,7 @@ public class OpenF1Client {
     private final Cache<Integer, List<SessionDto>> yearlySessions;
     private final Cache<Integer, List<MeetingDto>> yearlyMeetings;
     private final Cache<Long, List<SessionDto>> meetingSessions;
+    private final Cache<Long, List<SessionDto>> sessionsByKey;
     private final Cache<Long, List<MeetingDto>> meetings;
     private final Cache<String, List<DriverDto>> drivers;
     private final Cache<String, List<ChampionshipDriverDto>> driverStandings;
@@ -49,6 +50,7 @@ public class OpenF1Client {
         yearlySessions = newCache(settings.scheduleTtl(), 16);
         yearlyMeetings = newCache(settings.scheduleTtl(), 16);
         meetingSessions = newCache(settings.scheduleTtl(), 256);
+        sessionsByKey = newCache(settings.scheduleTtl(), 256);
         meetings = newCache(settings.scheduleTtl(), 256);
         drivers = newCache(settings.standingsTtl(), 512);
         driverStandings = newCache(settings.standingsTtl(), 1);
@@ -141,6 +143,10 @@ public class OpenF1Client {
 
     public List<SessionDto> getSessionsByMeeting(long meetingKey) {
         return fetch(meetingSessions, meetingKey, "sessions", "meeting_key", SessionDto[].class);
+    }
+
+    public Optional<SessionDto> getSession(long sessionKey) {
+        return fetch(sessionsByKey, sessionKey, "sessions", "session_key", SessionDto[].class).stream().findFirst();
     }
 
     public Optional<SessionDto> getRaceSession(long meetingKey) {

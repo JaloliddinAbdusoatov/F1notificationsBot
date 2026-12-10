@@ -4,6 +4,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import testTgbot.F1notification.bot.BotScreens.Screen;
+
+import java.util.function.Supplier;
 import testTgbot.F1notification.notify.NotificationLogEntity.Kind;
 import testTgbot.F1notification.notify.TelegramNotifier.DeliveryResult;
 
@@ -20,6 +23,14 @@ public class NotificationDelivery {
     }
 
     public boolean send(long sessionKey, Kind kind, long chatId, String text) {
+        return deliver(sessionKey, kind, chatId, () -> notifier.sendBulk(chatId, text));
+    }
+
+    public boolean send(long sessionKey, Kind kind, long chatId, Screen screen) {
+        return deliver(sessionKey, kind, chatId, () -> notifier.sendHtml(chatId, screen.html(), screen.keyboard(), true));
+    }
+
+    private boolean deliver(long sessionKey, Kind kind, long chatId, Supplier<DeliveryResult> send) {
         NotificationLogEntity claim = new NotificationLogEntity(sessionKey, kind, chatId);
         if (logs.existsBySessionKeyAndKindAndChatId(sessionKey, kind, chatId)) {
             return false;
@@ -36,7 +47,7 @@ public class NotificationDelivery {
             throw e;
         }
 
-        DeliveryResult result = notifier.sendBulk(chatId, text);
+        DeliveryResult result = send.get();
         if (result == DeliveryResult.REJECTED) {
             logs.delete(claim);
         } else if (result == DeliveryResult.UNKNOWN) {

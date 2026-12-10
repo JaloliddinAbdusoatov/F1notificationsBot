@@ -52,7 +52,8 @@ public class RaceTables {
             }
         }
 
-        String header = "     " + cell(text.get(language, "table.team"), 10)
+        String header = cell(text.get(language, "table.pos"), 4) + " " + cell(text.get(language, "table.code"), 3)
+                + " " + cell(text.get(language, "table.team"), 10)
                 + " " + text.get(language, "table.pace");
         String rows = sorted.stream().limit(full ? sorted.size() : 10)
                 .map(row -> resultRow(row, byNumber.get(row.driverNumber()), options, qualifying))
@@ -67,7 +68,7 @@ public class RaceTables {
         if (rows.isBlank()) {
             return card(title, text.get(language, "standings.empty"), "");
         }
-        return table(title, "", "   " + cell(text.get(language, constructors ? "table.team" : "table.driver"), 17)
+        return table(title, "", "   " + cell(text.get(language, constructors ? "table.team" : "table.driver"), 21)
                 + " " + text.get(language, "table.points") + "\n" + rows, "");
     }
 
@@ -127,8 +128,11 @@ public class RaceTables {
                     reached = index + 1;
                 }
             }
-            String time = status != null ? status : Double.isFinite(best) ? time(best) : "—";
-            return reached == 0 ? time : time + " Q" + reached;
+            String value = Double.isFinite(best) ? time(best) : status != null ? status : "—";
+            if (reached != 0) {
+                value += " Q" + reached;
+            }
+            return Double.isFinite(best) && status != null ? value + " " + status : value;
         }
         if (status != null) { return status; }
         JsonNode gap = row.gapToLeader();
@@ -141,7 +145,7 @@ public class RaceTables {
 
     private static String standingsRow(Integer place, String name, Double points, boolean favorite) {
         String score = points == null ? "—" : java.math.BigDecimal.valueOf(points).stripTrailingZeros().toPlainString();
-        return position(place) + " " + cell(name, 17) + " " + score + (favorite ? " " + FAVORITE : "");
+        return position(place) + " " + cell(name, 21) + " " + score + (favorite ? " " + FAVORITE : "");
     }
 
     static String cell(String value, int width) {

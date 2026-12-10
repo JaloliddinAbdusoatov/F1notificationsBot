@@ -7,9 +7,9 @@ import org.springframework.stereotype.Component;
 import testTgbot.F1notification.config.BotProperties;
 import testTgbot.F1notification.openf1.OpenF1Client;
 import testTgbot.F1notification.openf1.dto.MeetingDto;
-import testTgbot.F1notification.openf1.RaceInfoService;
+import testTgbot.F1notification.bot.NotificationScreens;
+import testTgbot.F1notification.bot.ReminderType;
 import testTgbot.F1notification.openf1.dto.SessionDto;
-import testTgbot.F1notification.user.DisplayOptions;
 import testTgbot.F1notification.user.UserEntity;
 import testTgbot.F1notification.user.UserRegistrationService;
 
@@ -23,18 +23,18 @@ import java.util.List;
 public class ReminderScheduler {
 
     private final OpenF1Client openF1Client;
-    private final RaceInfoService raceInfoService;
+    private final NotificationScreens screens;
     private final UserRegistrationService userRegistrationService;
     private final NotificationDelivery notificationDelivery;
     private final BotProperties botProperties;
 
     public ReminderScheduler(OpenF1Client openF1Client,
-                             RaceInfoService raceInfoService,
+                             NotificationScreens screens,
                              UserRegistrationService userRegistrationService,
                              NotificationDelivery notificationDelivery,
                              BotProperties botProperties) {
         this.openF1Client = openF1Client;
-        this.raceInfoService = raceInfoService;
+        this.screens = screens;
         this.userRegistrationService = userRegistrationService;
         this.notificationDelivery = notificationDelivery;
         this.botProperties = botProperties;
@@ -70,18 +70,14 @@ public class ReminderScheduler {
 
             int sent = 0;
             for (UserEntity user : users) {
-                if (!wantsReminder(user, session.sessionName())) {
-                    continue;
-                }
-                if (!isDueForUser(session.dateStart(), OffsetDateTime.now(ZoneOffset.UTC),
-                        user.getReminderMinutesBefore())) {
+                OffsetDateTime current = OffsetDateTime.now(ZoneOffset.UTC);
+                if (ReminderType.fromSession(session.sessionName()).filter(type -> type.enabled(user)).isEmpty()
+                        || !isDueForUser(session.dateStart(), current, user.getReminderMinutesBefore())) {
                     continue;
                 }
 
-                DisplayOptions opts = DisplayOptions.from(user);
-                String text = raceInfoService.buildReminderMessage(session, meeting, opts);
                 if (notificationDelivery.send(session.sessionKey(), NotificationLogEntity.Kind.REMINDER,
-                        user.getChatId(), text)) {
+                        user.getChatId(), screens.reminder(session, meeting, user, current))) {
                     sent++;
                 }
             }
@@ -96,17 +92,5 @@ public class ReminderScheduler {
     static boolean isDueForUser(OffsetDateTime sessionStart, OffsetDateTime now, int reminderMinutes) {
         OffsetDateTime dueAt = sessionStart.minusMinutes(Math.max(1, reminderMinutes));
         return !now.isBefore(dueAt) && now.isBefore(sessionStart);
-    }
-
-    private boolean wantsReminder(UserEntity user, String sessionName) {
-        if (sessionName == null) {
-            return false;
-        }
-        return switch (sessionName) {
-            case "Race" -> user.isNotifyRace();
-            case "Qualifying", "Sprint Qualifying" -> user.isNotifyQuali();
-            case "Sprint" -> user.isNotifySprint();
-            default -> false;
-        };
     }
 }
