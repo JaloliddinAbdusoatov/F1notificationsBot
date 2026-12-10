@@ -116,6 +116,14 @@ public class JpaUserRegistrationService implements UserRegistrationService {
 
     @Override
     @Transactional
+    public void clearFavorites(long chatId) {
+        UserEntity user = requireUser(chatId);
+        user.setFavoriteDriverNumber(null);
+        user.setFavoriteTeam(null);
+    }
+
+    @Override
+    @Transactional
     public void setReminderMinutesBefore(long chatId, int minutes) {
         requireUser(chatId).setReminderMinutesBefore(Math.max(1, minutes));
     }

@@ -66,8 +66,6 @@ public class BotScreens {
             case STANDINGS -> standings(route.is(0, "t"), route.is(1, "1"), options, language);
             case CIRCUITS -> circuitList(route.number(0), language);
             case CIRCUIT -> circuit(route.number(0), route.arg(1), route.number(2), language);
-            case PREFS -> screen(card(text.get(language, "settings"), options.zoneId().getId(), ""),
-                    back(language, HOME));
             default -> error(language, "error.action");
         };
     }

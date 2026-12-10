@@ -41,20 +41,22 @@ public class F1TelegramBot implements SpringLongPollingBot, LongPollingUpdateCon
             Map.entry("help", CallbackData.of(HELP))
     );
     private static final Set<CallbackData.Action> SLOW = Set.of(NEXT, LIVE, LIST, MEETING, CLASSIFY,
-            STANDINGS, CIRCUITS, CIRCUIT);
+            STANDINGS, CIRCUITS, CIRCUIT, FAVORITES, SAVE_TEAM, SAVE_DRIVER);
 
     private final ChatUpdateExecutor executor = new ChatUpdateExecutor();
     private final BotProperties bot;
     private final UserRegistrationService users;
     private final BotScreens screens;
+    private final PreferenceScreens preferences;
     private final UiText text;
     private final TelegramClient client;
 
-    public F1TelegramBot(BotProperties bot, UserRegistrationService users, BotScreens screens, UiText text,
-                        TelegramNotifier notifier) {
+    public F1TelegramBot(BotProperties bot, UserRegistrationService users, BotScreens screens, PreferenceScreens preferences,
+                        UiText text, TelegramNotifier notifier) {
         this.bot = bot;
         this.users = users;
         this.screens = screens;
+        this.preferences = preferences;
         this.text = text;
         this.client = notifier.client();
     }
@@ -139,7 +141,11 @@ public class F1TelegramBot implements SpringLongPollingBot, LongPollingUpdateCon
     }
 
     private Screen route(CallbackData route, UserEntity user, Language language) {
-        return screens.render(route, user, language);
+        return switch (route.action()) {
+            case PREFS, TOGGLE, MUTE, REGION, ZONE, SAVE_ZONE, REMINDER_TIME, SAVE_TIME,
+                    FAVORITES, SAVE_DRIVER, SAVE_TEAM, CLEAR -> preferences.render(route, user, language);
+            default -> screens.render(route, user, language);
+        };
     }
 
     private UserEntity user(long chatId, User from) {

@@ -12,7 +12,7 @@ public record CallbackData(Action action, List<String> arguments) {
         HOME("h", 0), NEXT("n", 0), LIVE("l", 0), HELP("help", 0),
         LIST("ls", 2), MEETING("gp", 3), CLASSIFY("rs", 5), STANDINGS("st", 2),
         CIRCUITS("cl", 1), CIRCUIT("ci", 3), PREFS("p", 0), NOOP("x", 0),
-        ZONE("tz", 2), REGION("tr", 1), SAVE_ZONE("ts", 2),
+        ZONE("tz", 3), REGION("tr", 1), SAVE_ZONE("ts", 2),
         REMINDER_TIME("rt", 0), SAVE_TIME("rts", 1), TOGGLE("nt", 1), MUTE("nm", 1),
         FAVORITES("f", 2), SAVE_DRIVER("fd", 1), SAVE_TEAM("ft", 1), CLEAR("fc", 0),
         LANGUAGES("lng", 1), SAVE_LANGUAGE("lns", 2);

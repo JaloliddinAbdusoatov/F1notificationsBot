@@ -27,6 +27,8 @@ public interface UserRegistrationService {
 
     void setFavoriteTeam(long chatId, String teamName);
 
+    void clearFavorites(long chatId);
+
     void setReminderMinutesBefore(long chatId, int minutes);
 
     DisplayOptions displayOptions(long chatId);
