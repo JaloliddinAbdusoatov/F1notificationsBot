@@ -38,6 +38,10 @@ bot:
 # OpenF1 external API
 openf1:
   base-url: ${OPENF1_BASE_URL:https://api.openf1.org/v1}
+  cache:
+    schedule-ttl: ${OPENF1_CACHE_SCHEDULE_TTL:60s}
+    standings-ttl: ${OPENF1_CACHE_STANDINGS_TTL:5m}
+    results-ttl: ${OPENF1_CACHE_RESULTS_TTL:30m}
 
 logging:
   level:

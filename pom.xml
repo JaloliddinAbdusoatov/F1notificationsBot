@@ -23,6 +23,10 @@
     </properties>
 
     <dependencies>
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
         <!-- Web / REST (e.g. health-check endpoints) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
