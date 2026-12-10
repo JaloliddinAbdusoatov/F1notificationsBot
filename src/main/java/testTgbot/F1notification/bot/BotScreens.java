@@ -227,7 +227,7 @@ public class BotScreens {
         String country = profile.map(p -> p.country()).orElseGet(() -> summary.orElseThrow().country());
         String location = profile.map(p -> p.location()).orElseGet(() -> summary.map(CircuitService.CircuitSummary::location).orElse("—"));
         String type = profile.map(p -> p.circuitType()).orElseGet(() -> summary.map(CircuitService.CircuitSummary::circuitType).orElse("—"));
-        String body = field(language, "circuit.country", country) + "\n" + field(language, "circuit.location", location)
+        String body = field(language, "circuit.country", CountryFlags.displayName(country, language)) + "\n" + field(language, "circuit.location", location)
                 + "\n" + field(language, "circuit.type", localizedCircuitType(language, type));
         if (profile.isPresent()) {
             var value = profile.get();

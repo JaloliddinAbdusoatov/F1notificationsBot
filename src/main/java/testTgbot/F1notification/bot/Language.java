@@ -3,21 +3,16 @@ package testTgbot.F1notification.bot;
 import java.util.Locale;
 
 public enum Language {
-    UZ("uz", "🇺🇿 O‘zbekcha"),
-    RU("ru", "🇷🇺 Русский"),
-    EN("en", "🇬🇧 English");
+    UZ("uz"), RU("ru"), EN("en");
 
     private final Locale locale;
-    private final String label;
 
-    Language(String code, String label) {
+    Language(String code) {
         this.locale = Locale.forLanguageTag(code);
-        this.label = label;
     }
 
     public Locale locale() { return locale; }
     public String code() { return locale.getLanguage(); }
-    public String label() { return label; }
 
     public static Language from(String code) {
         for (Language language : values()) {

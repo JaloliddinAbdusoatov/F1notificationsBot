@@ -15,6 +15,8 @@ public interface UserRegistrationService {
 
     void setActive(long chatId, boolean active);
 
+    void setLanguage(long chatId, String language);
+
     void setTimezone(long chatId, String timezone);
 
     void setNotifyRace(long chatId, boolean enabled);

@@ -37,6 +37,9 @@ public class UserEntity {
     @Column(name = "active", nullable = false)
     private boolean active = true;
 
+    @Column(name = "language", nullable = false, length = 2)
+    private String language = "en";
+
     @Column(name = "timezone", nullable = false, length = 64)
     private String timezone = "UTC";
 

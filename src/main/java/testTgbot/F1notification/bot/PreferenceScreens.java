@@ -40,6 +40,16 @@ public class PreferenceScreens {
     Screen render(CallbackData route, UserEntity user, Language language) {
         long chat = user.getChatId();
         return switch (route.action()) {
+            case LANGUAGES -> languages(language, route.arg(0));
+            case SAVE_LANGUAGE -> {
+                if (!Language.supports(route.arg(0))) {
+                    throw new IllegalArgumentException("Unsupported language");
+                }
+                Language selected = Language.from(route.arg(0));
+                users.setLanguage(chat, selected.code());
+                yield route.is(1, "o") ? regions(user, selected, "o")
+                        : settings(users.requireUser(chat), selected, "");
+            }
             case PREFS -> settings(user, language, "");
             case TOGGLE, MUTE -> {
                 var type = ReminderType.fromCode(route.arg(0));
@@ -89,6 +99,17 @@ public class PreferenceScreens {
         };
     }
 
+    private Screen languages(Language language, String flow) {
+        var rows = new ArrayList<InlineKeyboardRow>();
+        for (Language choice : Language.values()) {
+            rows.add(row(button(text.get(language, "lang." + choice.code()), SAVE_LANGUAGE, choice.code(), flow)));
+        }
+        boolean onboarding = "o".equals(flow);
+        rows.add(back(language, onboarding ? HOME : PREFS));
+        String body = text.get(language, onboarding ? "welcome" : "language.body");
+        return new Screen(card(text.get(language, "language"), body, ""), markup(rows));
+    }
+
     private Screen settings(UserEntity user, Language language, String status) {
         String driver = user.getFavoriteDriverNumber() == null ? text.get(language, "settings.none")
                 : "#" + user.getFavoriteDriverNumber();
@@ -110,7 +131,8 @@ public class PreferenceScreens {
                 button(text.get(language, "settings.reminder"), REMINDER_TIME)));
         rows.add(row(button(text.get(language, "settings.favorite.driver"), FAVORITES, "d", 0),
                 button(text.get(language, "settings.favorite.team"), FAVORITES, "t", 0)));
-        rows.add(row(button(text.get(language, "settings.clear"), CLEAR)));
+        rows.add(row(button(text.get(language, "language"), LANGUAGES, "s"),
+                button(text.get(language, "settings.clear"), CLEAR)));
         rows.add(back(language, HOME));
         return new Screen(card(SETTINGS + " " + text.get(language, "settings"), body, status), markup(rows));
     }
@@ -120,7 +142,7 @@ public class PreferenceScreens {
                 ZONE, region.code(), 0, flow));
         rows.add(0, row(button(text.get(language, "timezone.suggest") + " · " + SUGGESTED_ZONE,
                 SAVE_ZONE, "suggested", flow)));
-        rows.add(back(language, PREFS));
+        rows.add("o".equals(flow) ? back(language, LANGUAGES, "o") : back(language, PREFS));
         return new Screen(card(text.get(language, "timezone"), text.get(language, "timezone.choose"),
                 text.get(language, "timezone.current", user.getTimezone())), markup(rows));
     }
@@ -128,7 +150,8 @@ public class PreferenceScreens {
     private Screen zones(UserEntity user, Language language, String region, int requested, String flow) {
         var page = page(TimezoneCatalog.byRegion(region), requested);
         var rows = grid(page.items(), option -> button((option.zoneId().equals(user.getTimezone()) ? YES + " " : "")
-                + option.buttonLabel(), SAVE_ZONE, option.id(), flow));
+                + CountryFlags.displayName(option.country(), language)
+                + (option.city().isBlank() ? "" : " · " + option.city()), SAVE_ZONE, option.id(), flow));
         if (page.count() > 1) {
             rows.add(pager(page, language, text, index -> CallbackData.of(ZONE, region, index, flow)));
         }

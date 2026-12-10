@@ -80,6 +80,12 @@ public class JpaUserRegistrationService implements UserRegistrationService {
 
     @Override
     @Transactional
+    public void setLanguage(long chatId, String language) {
+        requireUser(chatId).setLanguage(language);
+    }
+
+    @Override
+    @Transactional
     public void setTimezone(long chatId, String timezone) {
         requireUser(chatId).setTimezone(timezone);
     }

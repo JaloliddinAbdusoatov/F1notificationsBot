@@ -34,7 +34,7 @@ import static testTgbot.F1notification.bot.CallbackData.Action.*;
 public class F1TelegramBot implements SpringLongPollingBot, LongPollingUpdateConsumer {
 
     private static final Map<String, CallbackData> COMMANDS = Map.ofEntries(
-            Map.entry("start", CallbackData.of(HOME)), Map.entry("next", CallbackData.of(NEXT)),
+            Map.entry("start", CallbackData.of(LANGUAGES, "o")), Map.entry("next", CallbackData.of(NEXT)),
             Map.entry("live", CallbackData.of(LIVE)), Map.entry("schedule", CallbackData.of(LIST, "s", 0)),
             Map.entry("results", CallbackData.of(LIST, "r", 0)), Map.entry("standings", CallbackData.of(STANDINGS, "d", 0)),
             Map.entry("circuits", CallbackData.of(CIRCUITS, 0)), Map.entry("settings", CallbackData.of(PREFS)),
@@ -134,7 +134,7 @@ public class F1TelegramBot implements SpringLongPollingBot, LongPollingUpdateCon
         String address = word.substring(1);
         int mention = address.indexOf('@');
         if (mention >= 0) {
-            if (!address.substring(mention + 1).equalsIgnoreCase(bot.username())) { return ""; }
+            if (!address.substring(mention + 1).equalsIgnoreCase(bot.username().replaceFirst("^@", ""))) { return ""; }
             address = address.substring(0, mention);
         }
         return address.toLowerCase(Locale.ROOT);
@@ -142,8 +142,13 @@ public class F1TelegramBot implements SpringLongPollingBot, LongPollingUpdateCon
 
     private Screen route(CallbackData route, UserEntity user, Language language) {
         return switch (route.action()) {
-            case PREFS, TOGGLE, MUTE, REGION, ZONE, SAVE_ZONE, REMINDER_TIME, SAVE_TIME,
-                    FAVORITES, SAVE_DRIVER, SAVE_TEAM, CLEAR -> preferences.render(route, user, language);
+            case SAVE_ZONE -> {
+                var updated = preferences.render(route, user, language);
+                yield route.is(1, "o") ? screens.home(language) : updated;
+            }
+            case PREFS, TOGGLE, MUTE, REGION, ZONE, REMINDER_TIME, SAVE_TIME,
+                    FAVORITES, SAVE_DRIVER, SAVE_TEAM, CLEAR, LANGUAGES, SAVE_LANGUAGE ->
+                    preferences.render(route, user, language);
             default -> screens.render(route, user, language);
         };
     }
@@ -154,7 +159,7 @@ public class F1TelegramBot implements SpringLongPollingBot, LongPollingUpdateCon
     }
 
     private Language language(UserEntity user) {
-        return Language.EN;
+        return Language.from(user.getLanguage());
     }
 
     private void acknowledge(String id) {

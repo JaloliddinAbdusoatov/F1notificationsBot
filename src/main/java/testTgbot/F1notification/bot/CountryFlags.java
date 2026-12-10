@@ -17,6 +17,11 @@ public final class CountryFlags {
                 : new String(new int[]{0x1F1E6 + code.charAt(0) - 'A', 0x1F1E6 + code.charAt(1) - 'A'}, 0, 2);
     }
 
+    public static String displayName(String original, Language language) {
+        String code = original == null ? null : CODES.get(original.strip().toLowerCase(Locale.ROOT));
+        return code == null ? original : new Locale("", code).getDisplayCountry(language.locale());
+    }
+
     private static Map<String, String> names() {
         Map<String, String> names = new HashMap<>();
         for (String code : Locale.getISOCountries()) {
