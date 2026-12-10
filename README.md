@@ -1,6 +1,6 @@
 # Formula 1 Telegram Notification & Schedule Bot
 
-> A robust, real-time Telegram Bot built with **Java 17**, **Spring Boot 3.3**, **WebFlux (WebClient)**, and **PostgreSQL 16**. It tracks Formula 1 race calendars, live weekend sessions, driver/constructor standings, and delivers automated push alerts and session results using the [OpenF1 API](https://openf1.org/).
+> A robust, real-time Telegram Bot built with **Java 17**, **Spring Boot 3.3**, **Spring RestClient**, and **PostgreSQL 16**. It tracks Formula 1 race calendars, live weekend sessions, driver/constructor standings, and delivers automated push alerts and session results using the [OpenF1 API](https://openf1.org/).
 
 ---
 
@@ -30,7 +30,7 @@
 | **Language & Runtime** | **Java 17** | Modern Java features (Records, Pattern Matching, Text Blocks) |
 | **Framework** | **Spring Boot 3.3.4** | Core backend application framework |
 | **Telegram Integration** | **TelegramBots 10.x** | Modern Spring Boot Long-Polling starter (`telegrambots-springboot-longpolling-starter`) |
-| **Data Integration** | **Spring WebFlux (`WebClient`)** | Non-blocking, reactive HTTP client consuming the OpenF1 REST API |
+| **Data Integration** | **Spring RestClient** | Synchronous OpenF1 HTTP client with Caffeine response caching |
 | **Database & ORM** | **PostgreSQL 16 + Spring Data JPA** | Relational storage for user profiles, preferences, timezones, and notification logs |
 | **Scheduling Engine** | **Spring Scheduling (`@EnableScheduling`)** | Background jobs (`ReminderScheduler`, `ResultsBroadcastScheduler`) for push alerts |
 | **Configuration** | `application.yml` + `.env` | Environment configuration via `springboot3-dotenv` |
@@ -47,7 +47,7 @@ src/main/java/testTgbot/F1notification/
 ├── circuit/                        # Circuit metadata catalog & message formatting
 ├── config/                         # Application & bot configuration properties
 ├── notify/                         # Reminder schedulers, broadcast engines & loggers
-├── openf1/                         # OpenF1 WebClient client, DTOs, & API parsers
+├── openf1/                         # OpenF1 REST client, DTOs, & API parsers
 └── user/                           # User entities, repositories, timezones & preference logic
 ```
 

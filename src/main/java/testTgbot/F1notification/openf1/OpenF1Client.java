@@ -4,7 +4,7 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.client.RestClient;
 
 import testTgbot.F1notification.openf1.dto.ChampionshipDriverDto;
 import testTgbot.F1notification.openf1.dto.ChampionshipTeamDto;
@@ -28,12 +28,11 @@ import java.util.stream.Collectors;
 @Component
 public class OpenF1Client {
 
-    private static final Duration TIMEOUT = Duration.ofSeconds(15);
     private static final Set<String> REMINDER_SESSIONS = Set.of(
             "Race", "Qualifying", "Sprint", "Sprint Qualifying"
     );
 
-    private final WebClient webClient;
+    private final RestClient restClient;
 
     private final Cache<Integer, List<SessionDto>> yearlySessions;
     private final Cache<Integer, List<MeetingDto>> yearlyMeetings;
@@ -44,8 +43,8 @@ public class OpenF1Client {
     private final Cache<String, List<ChampionshipTeamDto>> teamStandings;
     private final Cache<Long, List<SessionResultDto>> sessionResults;
 
-    public OpenF1Client(WebClient openF1WebClient, OpenF1Properties properties) {
-        this.webClient = openF1WebClient;
+    public OpenF1Client(RestClient openF1RestClient, OpenF1Properties properties) {
+        this.restClient = openF1RestClient;
         var settings = properties.cache();
         yearlySessions = newCache(settings.scheduleTtl(), 16);
         yearlyMeetings = newCache(settings.scheduleTtl(), 16);
@@ -141,7 +140,7 @@ public class OpenF1Client {
     }
 
     public List<SessionDto> getSessionsByMeeting(long meetingKey) {
-        return fetch(meetingSessions, meetingKey, "sessions", "meeting_key", SessionDto.class);
+        return fetch(meetingSessions, meetingKey, "sessions", "meeting_key", SessionDto[].class);
     }
 
     public Optional<SessionDto> getRaceSession(long meetingKey) {
@@ -190,7 +189,7 @@ public class OpenF1Client {
     }
 
     public List<SessionResultDto> getSessionResults(long sessionKey) {
-        return fetch(sessionResults, sessionKey, "session_result", "session_key", SessionResultDto.class);
+        return fetch(sessionResults, sessionKey, "session_result", "session_key", SessionResultDto[].class);
     }
 
     public List<DriverDto> getDrivers(long sessionKey) {
@@ -202,42 +201,39 @@ public class OpenF1Client {
     }
 
     public List<ChampionshipDriverDto> getChampionshipDriversLatest() {
-        return fetch(driverStandings, "latest", "championship_drivers", "session_key", ChampionshipDriverDto.class);
+        return fetch(driverStandings, "latest", "championship_drivers", "session_key", ChampionshipDriverDto[].class);
     }
 
     public List<ChampionshipTeamDto> getChampionshipTeamsLatest() {
-        return fetch(teamStandings, "latest", "championship_teams", "session_key", ChampionshipTeamDto.class);
+        return fetch(teamStandings, "latest", "championship_teams", "session_key", ChampionshipTeamDto[].class);
     }
 
     private List<DriverDto> fetchDrivers(String sessionKey) {
-        return fetch(drivers, sessionKey, "drivers", "session_key", DriverDto.class);
+        return fetch(drivers, sessionKey, "drivers", "session_key", DriverDto[].class);
     }
 
     private List<MeetingDto> fetchMeetings(int year) {
-        return fetch(yearlyMeetings, year, "meetings", "year", MeetingDto.class);
+        return fetch(yearlyMeetings, year, "meetings", "year", MeetingDto[].class);
     }
 
     private List<MeetingDto> fetchMeetingsByKey(long meetingKey) {
-        return fetch(meetings, meetingKey, "meetings", "meeting_key", MeetingDto.class);
+        return fetch(meetings, meetingKey, "meetings", "meeting_key", MeetingDto[].class);
     }
 
     private List<SessionDto> fetchSessions(int year) {
-        return fetch(yearlySessions, year, "sessions", "year", SessionDto.class);
+        return fetch(yearlySessions, year, "sessions", "year", SessionDto[].class);
     }
 
     private <K, T> List<T> fetch(Cache<K, List<T>> cache, K key, String endpoint,
-                                  String parameter, Class<T> type) {
+                                  String parameter, Class<T[]> type) {
         List<T> cached = cache.get(key, value -> {
             try {
-                List<T> response = webClient.get()
+                T[] response = restClient.get()
                         .uri(builder -> builder.pathSegment(endpoint).queryParam(parameter, value).build())
                         .retrieve()
-                        .bodyToFlux(type)
-                        .collectList()
-                        .timeout(TIMEOUT)
-                        .block();
+                        .body(type);
                 // Empty results may not have been published yet. Retry rather than caching them.
-                return response == null || response.isEmpty() ? null : List.copyOf(response);
+                return response == null || response.length == 0 ? null : List.of(response);
             } catch (RuntimeException e) {
                 log.warn("OpenF1 {} request failed ({}={}): {}", endpoint, parameter, value, e.toString());
                 return null;
