@@ -24,7 +24,7 @@ public final class KeyboardFactory {
         return ReplyKeyboardMarkup.builder().keyboard(List.of(
                 commands("/next", "/live"), commands("/schedule", "/results"),
                 commands("/standings", "/circuits"), commands("/settings", "/help")))
-                .resizeKeyboard(true).isPersistent(true).build();
+                .resizeKeyboard(true).isPersistent(false).build();
     }
 
     public static InlineKeyboardButton button(String label, CallbackData.Action action, Object... args) {
