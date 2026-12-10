@@ -1,0 +1,6 @@
+bot:
+  token: "123456:synthetic-test-token"
+  username: f1_test_bot
+
+telegrambots:
+  enabled: false
