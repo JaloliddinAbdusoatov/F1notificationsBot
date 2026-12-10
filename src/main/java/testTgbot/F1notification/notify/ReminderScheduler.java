@@ -3,7 +3,6 @@ package testTgbot.F1notification.notify;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import testTgbot.F1notification.config.BotProperties;
 import testTgbot.F1notification.openf1.OpenF1Client;
@@ -14,39 +13,34 @@ import testTgbot.F1notification.user.DisplayOptions;
 import testTgbot.F1notification.user.UserEntity;
 import testTgbot.F1notification.user.UserRegistrationService;
 
-import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.stream.IntStream;
 import java.util.List;
 
 @Slf4j
 @Component
 public class ReminderScheduler {
 
-    private static final Duration MATCH_TOLERANCE = Duration.ofSeconds(45);
-
     private final OpenF1Client openF1Client;
     private final RaceInfoService raceInfoService;
     private final UserRegistrationService userRegistrationService;
-    private final TelegramNotifier telegramNotifier;
-    private final NotificationLogRepository notificationLogRepository;
+    private final NotificationDelivery notificationDelivery;
     private final BotProperties botProperties;
 
     public ReminderScheduler(OpenF1Client openF1Client,
                              RaceInfoService raceInfoService,
                              UserRegistrationService userRegistrationService,
-                             TelegramNotifier telegramNotifier,
-                             NotificationLogRepository notificationLogRepository,
+                             NotificationDelivery notificationDelivery,
                              BotProperties botProperties) {
         this.openF1Client = openF1Client;
         this.raceInfoService = raceInfoService;
         this.userRegistrationService = userRegistrationService;
-        this.telegramNotifier = telegramNotifier;
-        this.notificationLogRepository = notificationLogRepository;
+        this.notificationDelivery = notificationDelivery;
         this.botProperties = botProperties;
     }
 
     @Scheduled(fixedDelayString = "60000")
-    @Transactional
     public void sendUpcomingSessionReminders() {
         List<UserEntity> users = userRegistrationService.findAllActive();
         if (users.isEmpty()) {
@@ -58,12 +52,12 @@ public class ReminderScheduler {
                 .max()
                 .orElse(Math.max(1, botProperties.reminderMinutesBefore()));
 
-        OffsetDateTime now = OffsetDateTime.now();
-        OffsetDateTime windowStart = now.plusMinutes(1).minus(MATCH_TOLERANCE);
-        OffsetDateTime windowEnd = now.plusMinutes(maxLead).plus(MATCH_TOLERANCE);
-
-        List<SessionDto> sessions = openF1Client.getReminderCandidateSessions(
-                now.getYear(), windowStart, windowEnd);
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        OffsetDateTime windowEnd = now.plusMinutes(maxLead);
+        List<SessionDto> sessions = IntStream.rangeClosed(now.getYear(), windowEnd.getYear())
+                .boxed()
+                .flatMap(year -> openF1Client.getReminderCandidateSessions(year, now, windowEnd).stream())
+                .toList();
 
         for (SessionDto session : sessions) {
             if (session.dateStart() == null || session.sessionKey() == null) {
@@ -79,20 +73,17 @@ public class ReminderScheduler {
                 if (!wantsReminder(user, session.sessionName())) {
                     continue;
                 }
-                if (!isDueForUser(session.dateStart(), now, user.getReminderMinutesBefore())) {
-                    continue;
-                }
-                if (notificationLogRepository.existsBySessionKeyAndKindAndChatId(
-                        session.sessionKey(), NotificationLogEntity.Kind.REMINDER, user.getChatId())) {
+                if (!isDueForUser(session.dateStart(), OffsetDateTime.now(ZoneOffset.UTC),
+                        user.getReminderMinutesBefore())) {
                     continue;
                 }
 
                 DisplayOptions opts = DisplayOptions.from(user);
                 String text = raceInfoService.buildReminderMessage(session, meeting, opts);
-                telegramNotifier.send(user.getChatId(), text);
-                notificationLogRepository.save(new NotificationLogEntity(
-                        session.sessionKey(), NotificationLogEntity.Kind.REMINDER, user.getChatId()));
-                sent++;
+                if (notificationDelivery.send(session.sessionKey(), NotificationLogEntity.Kind.REMINDER,
+                        user.getChatId(), text)) {
+                    sent++;
+                }
             }
 
             if (sent > 0) {
@@ -102,11 +93,9 @@ public class ReminderScheduler {
         }
     }
 
-    private boolean isDueForUser(OffsetDateTime sessionStart, OffsetDateTime now, int reminderMinutes) {
-        int lead = Math.max(1, reminderMinutes);
-        OffsetDateTime target = now.plusMinutes(lead);
-        Duration delta = Duration.between(target, sessionStart).abs();
-        return delta.compareTo(MATCH_TOLERANCE) <= 0;
+    static boolean isDueForUser(OffsetDateTime sessionStart, OffsetDateTime now, int reminderMinutes) {
+        OffsetDateTime dueAt = sessionStart.minusMinutes(Math.max(1, reminderMinutes));
+        return !now.isBefore(dueAt) && now.isBefore(sessionStart);
     }
 
     private boolean wantsReminder(UserEntity user, String sessionName) {
