@@ -1,10 +1,10 @@
 package testTgbot.F1notification.bot;
 
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.telegram.telegrambots.longpolling.interfaces.LongPollingUpdateConsumer;
 import org.telegram.telegrambots.longpolling.starter.SpringLongPollingBot;
-import org.telegram.telegrambots.longpolling.util.LongPollingSingleThreadUpdateConsumer;
 import org.telegram.telegrambots.meta.api.methods.AnswerCallbackQuery;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.objects.CallbackQuery;
@@ -34,11 +34,12 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 @Component
-public class F1TelegramBot implements SpringLongPollingBot, LongPollingSingleThreadUpdateConsumer {
+public class F1TelegramBot implements SpringLongPollingBot, LongPollingUpdateConsumer {
 
     private static final String CMD_START = "/start";
     private static final int TELEGRAM_MAX_MESSAGE_LENGTH = 4000;
 
+    private final ChatUpdateExecutor updateExecutor = new ChatUpdateExecutor();
     private final BotProperties botProperties;
     private final UserRegistrationService users;
     private final RaceInfoService raceInfoService;
@@ -76,7 +77,22 @@ public class F1TelegramBot implements SpringLongPollingBot, LongPollingSingleThr
     }
 
     @Override
-    public void consume(Update update) {
+    public void consume(List<Update> updates) {
+        for (Update update : updates) {
+            if (update.hasCallbackQuery()) {
+                updateExecutor.submit(update.getCallbackQuery().getFrom().getId(), () -> consume(update));
+            } else if (update.hasMessage() && update.getMessage().hasText()) {
+                updateExecutor.submit(update.getMessage().getChatId(), () -> consume(update));
+            }
+        }
+    }
+
+    @PreDestroy
+    void stopUpdates() {
+        updateExecutor.close();
+    }
+
+    private void consume(Update update) {
         try {
             if (update.hasCallbackQuery()) {
                 handleCallback(update.getCallbackQuery());
@@ -316,39 +332,42 @@ public class F1TelegramBot implements SpringLongPollingBot, LongPollingSingleThr
 
     private void handleCallback(CallbackQuery query) throws TelegramApiException {
         String data = query.getData();
-        long chatId = query.getMessage().getChatId();
+        long chatId = query.getFrom().getId();
         String callbackId = query.getId();
-
-        users.registerIfNew(chatId,
-                query.getFrom() != null ? query.getFrom().getUserName() : null,
-                query.getFrom() != null ? query.getFrom().getFirstName() : null);
 
         if (data == null) {
             answerCallback(callbackId, null);
             return;
         }
 
+        boolean acknowledged = data.startsWith(CallbackData.SCH) || data.startsWith(CallbackData.RES)
+                || data.startsWith(CallbackData.QUA) || data.startsWith(CallbackData.CIR);
+        if (acknowledged) {
+            try {
+                answerCallback(callbackId, null);
+            } catch (TelegramApiException e) {
+                log.debug("Could not acknowledge callback {}", callbackId, e);
+            }
+        }
+
         try {
+            users.registerIfNew(chatId, query.getFrom().getUserName(), query.getFrom().getFirstName());
             if (data.startsWith(CallbackData.SCH)) {
                 long meetingKey = Long.parseLong(data.substring(CallbackData.SCH.length()));
                 String detail = raceInfoService.buildMeetingDetailMessage(meetingKey, false, opts(chatId));
                 boolean finished = raceInfoService.isRaceFinished(meetingKey);
                 sendInline(chatId, detail, KeyboardFactory.meetingActions(meetingKey, true, finished));
-                answerCallback(callbackId, null);
             } else if (data.startsWith(CallbackData.RES)) {
                 long meetingKey = Long.parseLong(data.substring(CallbackData.RES.length()));
                 String detail = raceInfoService.buildMeetingDetailMessage(meetingKey, true, opts(chatId));
                 sendInline(chatId, detail, KeyboardFactory.meetingActions(meetingKey, true, false));
-                answerCallback(callbackId, null);
             } else if (data.startsWith(CallbackData.QUA)) {
                 long meetingKey = Long.parseLong(data.substring(CallbackData.QUA.length()));
                 String detail = raceInfoService.buildQualifyingResultsMessage(meetingKey, opts(chatId));
                 sendInline(chatId, detail, KeyboardFactory.meetingActions(meetingKey, false, true));
-                answerCallback(callbackId, null);
             } else if (data.startsWith(CallbackData.CIR)) {
                 int circuitKey = Integer.parseInt(data.substring(CallbackData.CIR.length()));
                 sendMain(chatId, circuitService.buildCircuitDetailMessage(circuitKey));
-                answerCallback(callbackId, null);
             } else if (data.startsWith(CallbackData.SET_TZ)) {
                 String code = data.substring(CallbackData.SET_TZ.length());
                 String zone = TimezoneCatalog.OPTIONS.get(code);
@@ -411,7 +430,9 @@ public class F1TelegramBot implements SpringLongPollingBot, LongPollingSingleThr
             }
         } catch (Exception e) {
             log.error("Callback failed data={} chatId={}", data, chatId, e);
-            answerCallback(callbackId, "Something went wrong");
+            if (!acknowledged) {
+                answerCallback(callbackId, "Something went wrong");
+            }
             sendMain(chatId, "⚠️ Failed to load data. Please try again.");
         }
     }
