@@ -10,6 +10,8 @@ import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiRequestException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
 
+import testTgbot.F1notification.bot.Html;
+import testTgbot.F1notification.bot.MessageTemplates;
 import testTgbot.F1notification.config.BotProperties;
 import testTgbot.F1notification.user.UserRegistrationService;
 
@@ -19,8 +21,6 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 @Component
 public class TelegramNotifier {
-
-    private static final int TELEGRAM_MAX_MESSAGE_LENGTH = 4000;
 
     private static final long BULK_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(1) / 25;
 
@@ -58,20 +58,30 @@ public class TelegramNotifier {
     }
 
     public void send(long chatId, String text, ReplyKeyboard keyboard) {
-        send(chatId, text, keyboard, false);
+        sendHtml(chatId, MessageTemplates.plain(text), keyboard, false);
     }
 
     public DeliveryResult sendBulk(long chatId, String text) {
-        return send(chatId, text, null, true);
+        return sendHtml(chatId, MessageTemplates.plain(text), null, true);
     }
 
-    private DeliveryResult send(long chatId, String text, ReplyKeyboard keyboard, boolean bulk) {
-        SendMessage.SendMessageBuilder builder = SendMessage.builder().chatId(chatId).text(truncate(text));
-        if (keyboard != null) {
-            builder.replyMarkup(keyboard);
+    public DeliveryResult sendHtml(long chatId, String html, ReplyKeyboard keyboard, boolean bulk) {
+        var chunks = Html.split(html);
+        for (int index = 0; index < chunks.size(); index++) {
+            var builder = SendMessage.builder().chatId(chatId).text(chunks.get(index)).parseMode("HTML");
+            if (keyboard != null && index == chunks.size() - 1) {
+                builder.replyMarkup(keyboard);
+            }
+            DeliveryResult result = send(chatId, builder.build(), bulk);
+            if (result != DeliveryResult.SENT) {
+                // A partial message must not be resent as a whole.
+                return index == 0 ? result : DeliveryResult.UNKNOWN;
+            }
         }
-        SendMessage message = builder.build();
+        return DeliveryResult.SENT;
+    }
 
+    private DeliveryResult send(long chatId, SendMessage message, boolean bulk) {
         try {
             for (int attempt = 0; ; attempt++) {
                 if (bulk) {
@@ -119,15 +129,5 @@ public class TelegramNotifier {
             TimeUnit.NANOSECONDS.sleep(remaining);
         }
         lastBulkSend = System.nanoTime();
-    }
-
-    private String truncate(String text) {
-        if (text == null) {
-            return "";
-        }
-        if (text.length() <= TELEGRAM_MAX_MESSAGE_LENGTH) {
-            return text;
-        }
-        return text.substring(0, TELEGRAM_MAX_MESSAGE_LENGTH - 1) + "…";
     }
 }

@@ -39,7 +39,6 @@ import java.util.Set;
 public class F1TelegramBot implements SpringLongPollingBot, LongPollingUpdateConsumer {
 
     private static final String CMD_START = "/start";
-    private static final int TELEGRAM_MAX_MESSAGE_LENGTH = 4000;
 
     private final ChatUpdateExecutor updateExecutor = new ChatUpdateExecutor();
     private final BotProperties botProperties;
@@ -551,25 +550,22 @@ public class F1TelegramBot implements SpringLongPollingBot, LongPollingUpdateCon
     }
 
     private void sendMain(long chatId, String text) {
-        notifier.send(chatId, truncate(text), KeyboardFactory.mainMenu());
+        notifier.send(chatId, text, KeyboardFactory.mainMenu());
     }
 
     private void sendWithKeyboard(long chatId, String text, ReplyKeyboard keyboard) throws TelegramApiException {
-        telegramClient.execute(SendMessage.builder()
-                .chatId(chatId)
-                .text(truncate(text))
-                .replyMarkup(keyboard)
-                .build());
+        var chunks = Html.split(MessageTemplates.plain(text));
+        for (int index = 0; index < chunks.size(); index++) {
+            var message = SendMessage.builder().chatId(chatId).text(chunks.get(index)).parseMode("HTML");
+            if (keyboard != null && index == chunks.size() - 1) {
+                message.replyMarkup(keyboard);
+            }
+            telegramClient.execute(message.build());
+        }
     }
 
     private void sendInline(long chatId, String text, InlineKeyboardMarkup inline) throws TelegramApiException {
-        SendMessage.SendMessageBuilder builder = SendMessage.builder()
-                .chatId(chatId)
-                .text(truncate(text));
-        if (inline != null && inline.getKeyboard() != null && !inline.getKeyboard().isEmpty()) {
-            builder.replyMarkup(inline);
-        }
-        telegramClient.execute(builder.build());
+        sendWithKeyboard(chatId, text, inline);
     }
 
     private void answerCallback(String callbackId, String text) throws TelegramApiException {
@@ -579,15 +575,5 @@ public class F1TelegramBot implements SpringLongPollingBot, LongPollingUpdateCon
             builder.text(text);
         }
         telegramClient.execute(builder.build());
-    }
-
-    private String truncate(String text) {
-        if (text == null) {
-            return "";
-        }
-        if (text.length() <= TELEGRAM_MAX_MESSAGE_LENGTH) {
-            return text;
-        }
-        return text.substring(0, TELEGRAM_MAX_MESSAGE_LENGTH - 1) + "…";
     }
 }
