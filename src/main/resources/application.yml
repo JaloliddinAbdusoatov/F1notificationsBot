@@ -8,11 +8,12 @@ spring:
     password: ${DB_PASSWORD:postgres}
     driver-class-name: org.postgresql.Driver
 
+  flyway:
+    baseline-on-migrate: true
+
   jpa:
     hibernate:
-      # Prefer "validate" or "none" in production (with Flyway/Liquibase).
-      # "update" is convenient during development.
-      ddl-auto: ${JPA_DDL_AUTO:update}
+      ddl-auto: validate
     properties:
       hibernate:
         format_sql: true

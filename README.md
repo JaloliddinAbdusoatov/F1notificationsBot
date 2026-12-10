@@ -86,10 +86,11 @@ DB_PASSWORD=postgres
 
 SERVER_PORT=8081
 REMINDER_MINUTES_BEFORE=15
-JPA_DDL_AUTO=update
 ```
 
 ### 3. Build & Run
+
+Flyway applies schema migrations on startup. For an existing bot database, it baselines the Hibernate-created schema and applies the remaining migrations.
 
 Run the application using the Maven wrapper:
 
