@@ -1,6 +1,6 @@
 # Formula 1 Telegram Notification & Schedule Bot
 
-> A robust, real-time Telegram Bot built with **Java 17**, **Spring Boot 3.3**, **WebFlux (WebClient)**, and **PostgreSQL 16**. It tracks Formula 1 race calendars, live weekend sessions, driver/constructor standings, and delivers automated push alerts and session results using the [OpenF1 API](https://openf1.org/).
+> A robust, real-time Telegram Bot built with **Java 17**, **Spring Boot 3.3**, **Spring RestClient**, and **PostgreSQL 16**. It tracks Formula 1 race calendars, live weekend sessions, driver/constructor standings, and delivers automated push alerts and session results using the [OpenF1 API](https://openf1.org/).
 
 ---
 
@@ -30,11 +30,11 @@
 | **Language & Runtime** | **Java 17** | Modern Java features (Records, Pattern Matching, Text Blocks) |
 | **Framework** | **Spring Boot 3.3.4** | Core backend application framework |
 | **Telegram Integration** | **TelegramBots 10.x** | Modern Spring Boot Long-Polling starter (`telegrambots-springboot-longpolling-starter`) |
-| **Data Integration** | **Spring WebFlux (`WebClient`)** | Non-blocking, reactive HTTP client consuming the OpenF1 REST API |
+| **Data Integration** | **Spring RestClient** | Synchronous OpenF1 HTTP client with Caffeine response caching |
 | **Database & ORM** | **PostgreSQL 16 + Spring Data JPA** | Relational storage for user profiles, preferences, timezones, and notification logs |
 | **Scheduling Engine** | **Spring Scheduling (`@EnableScheduling`)** | Background jobs (`ReminderScheduler`, `ResultsBroadcastScheduler`) for push alerts |
 | **Configuration** | `application.yml` + `.env` | Environment configuration via `springboot3-dotenv` |
-| **Containerization** | **Docker & Docker Compose** | Isolated PostgreSQL service containerization |
+| **Containerization** | **Docker & Docker Compose** | Bot and PostgreSQL services with health checks |
 
 ---
 
@@ -47,7 +47,7 @@ src/main/java/testTgbot/F1notification/
 ├── circuit/                        # Circuit metadata catalog & message formatting
 ├── config/                         # Application & bot configuration properties
 ├── notify/                         # Reminder schedulers, broadcast engines & loggers
-├── openf1/                         # OpenF1 WebClient client, DTOs, & API parsers
+├── openf1/                         # OpenF1 REST client, DTOs, & API parsers
 └── user/                           # User entities, repositories, timezones & preference logic
 ```
 
@@ -62,47 +62,43 @@ src/main/java/testTgbot/F1notification/
 - **Docker & Docker Compose** (for PostgreSQL database)
 - A Telegram bot token obtained from [@BotFather](https://t.me/BotFather)
 
-### 1. Clone & Setup Database
+### 1. Configure Environment Variables
 
-Run PostgreSQL container locally via Docker Compose:
-
-```bash
-docker compose up -d
-```
-
-*PostgreSQL will be exposed on port **5434** (database: `f1bot`, user/password: `postgres`).*
-
-### 2. Configure Environment Variables
-
-Create a `.env` file in the project root directory:
+Create a `.env` file in the project root directory.
 
 ```env
 BOT_TOKEN=your_telegram_bot_token
 BOT_USERNAME=your_bot_username
-
 DB_URL=jdbc:postgresql://localhost:5434/f1bot
-DB_USERNAME=postgres
-DB_PASSWORD=postgres
-
+DB_USERNAME=f1bot
+DB_PASSWORD=choose_a_local_database_password
 SERVER_PORT=8081
 REMINDER_MINUTES_BEFORE=15
-JPA_DDL_AUTO=update
+RESULTS_LOOKBACK=6h
 ```
 
-### 3. Build & Run
+If the existing Compose volume already contains a database, use its current PostgreSQL credentials. Changing `.env` does not change credentials in an initialized volume.
 
-Run the application using the Maven wrapper:
+### 2. Build & Run
+
+Run the bot and PostgreSQL with Docker Compose.
 
 ```bash
+docker compose up -d --build
+```
+
+The bot health endpoint is `http://localhost:8081/health`. PostgreSQL binds to `127.0.0.1:5434`.
+
+To run the bot on the host JVM, start only PostgreSQL and run the Maven wrapper.
+
+```bash
+docker compose up -d postgres
 ./mvnw spring-boot:run
 ```
 
-Or build the runnable JAR package:
+Flyway applies schema migrations on startup. For an existing bot database, it baselines the Hibernate-created schema and applies the remaining migrations.
 
-```bash
-./mvnw clean package -DskipTests
-java -jar target/f1-telegram-bot-0.0.1-SNAPSHOT.jar
-```
+To build the application and run the tests, start Docker and run `./mvnw clean verify`. Tests start their own PostgreSQL container and use no live bot token.
 
 Open Telegram, search for your bot, and send `/start` to launch the main menu.
 

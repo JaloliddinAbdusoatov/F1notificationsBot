@@ -80,6 +80,12 @@ public class JpaUserRegistrationService implements UserRegistrationService {
 
     @Override
     @Transactional
+    public void setLanguage(long chatId, String language) {
+        requireUser(chatId).setLanguage(language);
+    }
+
+    @Override
+    @Transactional
     public void setTimezone(long chatId, String timezone) {
         requireUser(chatId).setTimezone(timezone);
     }
@@ -112,6 +118,14 @@ public class JpaUserRegistrationService implements UserRegistrationService {
     @Transactional
     public void setFavoriteTeam(long chatId, String teamName) {
         requireUser(chatId).setFavoriteTeam(teamName);
+    }
+
+    @Override
+    @Transactional
+    public void clearFavorites(long chatId) {
+        UserEntity user = requireUser(chatId);
+        user.setFavoriteDriverNumber(null);
+        user.setFavoriteTeam(null);
     }
 
     @Override

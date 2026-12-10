@@ -4,15 +4,16 @@ spring:
 
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5434/f1bot}
-    username: ${DB_USERNAME:postgres}
-    password: ${DB_PASSWORD:postgres}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
+
+  flyway:
+    baseline-on-migrate: true
 
   jpa:
     hibernate:
-      # Prefer "validate" or "none" in production (with Flyway/Liquibase).
-      # "update" is convenient during development.
-      ddl-auto: ${JPA_DDL_AUTO:update}
+      ddl-auto: validate
     properties:
       hibernate:
         format_sql: true
@@ -32,12 +33,17 @@ server:
 bot:
   token: ${BOT_TOKEN}
   username: ${BOT_USERNAME}
+  results-lookback: ${RESULTS_LOOKBACK:6h}
   # Minutes before race start to send a reminder
   reminder-minutes-before: ${REMINDER_MINUTES_BEFORE:15}
 
 # OpenF1 external API
 openf1:
   base-url: ${OPENF1_BASE_URL:https://api.openf1.org/v1}
+  cache:
+    schedule-ttl: ${OPENF1_CACHE_SCHEDULE_TTL:60s}
+    standings-ttl: ${OPENF1_CACHE_STANDINGS_TTL:5m}
+    results-ttl: ${OPENF1_CACHE_RESULTS_TTL:30m}
 
 logging:
   level:

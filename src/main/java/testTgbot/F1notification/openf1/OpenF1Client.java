@@ -1,9 +1,10 @@
 package testTgbot.F1notification.openf1;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClient;
-import reactor.core.publisher.Mono;
+import org.springframework.web.client.RestClient;
 
 import testTgbot.F1notification.openf1.dto.ChampionshipDriverDto;
 import testTgbot.F1notification.openf1.dto.ChampionshipTeamDto;
@@ -14,6 +15,7 @@ import testTgbot.F1notification.openf1.dto.SessionResultDto;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.stream.IntStream;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -26,15 +28,38 @@ import java.util.stream.Collectors;
 @Component
 public class OpenF1Client {
 
-    private static final Duration TIMEOUT = Duration.ofSeconds(15);
     private static final Set<String> REMINDER_SESSIONS = Set.of(
-            "Race", "Qualifying", "Sprint", "Sprint Qualifying"
+            "Race", "Qualifying", "Sprint", "Sprint Qualifying", "Sprint Shootout"
     );
 
-    private final WebClient webClient;
+    private final RestClient restClient;
 
-    public OpenF1Client(WebClient openF1WebClient) {
-        this.webClient = openF1WebClient;
+    private final Cache<Integer, List<SessionDto>> yearlySessions;
+    private final Cache<Integer, List<MeetingDto>> yearlyMeetings;
+    private final Cache<Long, List<SessionDto>> meetingSessions;
+    private final Cache<Long, List<SessionDto>> sessionsByKey;
+    private final Cache<Long, List<MeetingDto>> meetings;
+    private final Cache<String, List<DriverDto>> drivers;
+    private final Cache<String, List<ChampionshipDriverDto>> driverStandings;
+    private final Cache<String, List<ChampionshipTeamDto>> teamStandings;
+    private final Cache<Long, List<SessionResultDto>> sessionResults;
+
+    public OpenF1Client(RestClient openF1RestClient, OpenF1Properties properties) {
+        this.restClient = openF1RestClient;
+        var settings = properties.cache();
+        yearlySessions = newCache(settings.scheduleTtl(), 16);
+        yearlyMeetings = newCache(settings.scheduleTtl(), 16);
+        meetingSessions = newCache(settings.scheduleTtl(), 256);
+        sessionsByKey = newCache(settings.scheduleTtl(), 256);
+        meetings = newCache(settings.scheduleTtl(), 256);
+        drivers = newCache(settings.standingsTtl(), 512);
+        driverStandings = newCache(settings.standingsTtl(), 1);
+        teamStandings = newCache(settings.standingsTtl(), 1);
+        sessionResults = newCache(settings.resultsTtl(), 512);
+    }
+
+    private static <K, T> Cache<K, List<T>> newCache(Duration ttl, long maximumSize) {
+        return Caffeine.newBuilder().expireAfterWrite(ttl).maximumSize(maximumSize).build();
     }
 
     public List<MeetingDto> getRaceMeetings(int year) {
@@ -117,17 +142,11 @@ public class OpenF1Client {
     }
 
     public List<SessionDto> getSessionsByMeeting(long meetingKey) {
-        return webClient.get()
-                .uri(uriBuilder -> uriBuilder
-                        .pathSegment("sessions")
-                        .queryParam("meeting_key", meetingKey)
-                        .build())
-                .retrieve()
-                .bodyToFlux(SessionDto.class)
-                .collectList()
-                .timeout(TIMEOUT)
-                .onErrorResume(this::logAndReturnEmpty)
-                .block();
+        return fetch(meetingSessions, meetingKey, "sessions", "meeting_key", SessionDto[].class);
+    }
+
+    public Optional<SessionDto> getSession(long sessionKey) {
+        return fetch(sessionsByKey, sessionKey, "sessions", "session_key", SessionDto[].class).stream().findFirst();
     }
 
     public Optional<SessionDto> getRaceSession(long meetingKey) {
@@ -162,34 +181,21 @@ public class OpenF1Client {
                 .toList();
     }
 
-    /** Recently finished Race / Qualifying / Sprint sessions that may have results. */
-    public List<SessionDto> getRecentlyFinishedResultSessions(int year, Duration lookback) {
-        OffsetDateTime now = OffsetDateTime.now();
+    /** Recently finished sessions that may have results. */
+    public List<SessionDto> getRecentlyFinishedResultSessions(OffsetDateTime now, Duration lookback) {
         OffsetDateTime since = now.minus(lookback);
-        return fetchSessions(year).stream()
-                .filter(s -> s.sessionKey() != null)
-                .filter(s -> {
-                    String name = s.sessionName();
-                    return "Race".equalsIgnoreCase(name)
-                            || "Qualifying".equalsIgnoreCase(name)
-                            || "Sprint".equalsIgnoreCase(name);
-                })
-                .filter(s -> s.dateEnd() != null && s.dateEnd().isBefore(now) && s.dateEnd().isAfter(since))
+        return IntStream.rangeClosed(since.getYear(), now.getYear())
+                .boxed()
+                .flatMap(year -> fetchSessions(year).stream())
+                .filter(s -> s.sessionKey() != null && s.sessionName() != null)
+                .filter(s -> REMINDER_SESSIONS.stream().anyMatch(name -> name.equalsIgnoreCase(s.sessionName())))
+                .filter(s -> !Boolean.TRUE.equals(s.isCancelled()))
+                .filter(s -> s.dateEnd() != null && !s.dateEnd().isAfter(now) && !s.dateEnd().isBefore(since))
                 .toList();
     }
 
     public List<SessionResultDto> getSessionResults(long sessionKey) {
-        return webClient.get()
-                .uri(uriBuilder -> uriBuilder
-                        .pathSegment("session_result")
-                        .queryParam("session_key", sessionKey)
-                        .build())
-                .retrieve()
-                .bodyToFlux(SessionResultDto.class)
-                .collectList()
-                .timeout(TIMEOUT)
-                .onErrorResume(this::logAndReturnEmpty)
-                .block();
+        return fetch(sessionResults, sessionKey, "session_result", "session_key", SessionResultDto[].class);
     }
 
     public List<DriverDto> getDrivers(long sessionKey) {
@@ -201,97 +207,44 @@ public class OpenF1Client {
     }
 
     public List<ChampionshipDriverDto> getChampionshipDriversLatest() {
-        return webClient.get()
-                .uri(uriBuilder -> uriBuilder
-                        .pathSegment("championship_drivers")
-                        .queryParam("session_key", "latest")
-                        .build())
-                .retrieve()
-                .bodyToFlux(ChampionshipDriverDto.class)
-                .collectList()
-                .timeout(TIMEOUT)
-                .onErrorResume(this::logAndReturnEmpty)
-                .block();
+        return fetch(driverStandings, "latest", "championship_drivers", "session_key", ChampionshipDriverDto[].class);
     }
 
     public List<ChampionshipTeamDto> getChampionshipTeamsLatest() {
-        return webClient.get()
-                .uri(uriBuilder -> uriBuilder
-                        .pathSegment("championship_teams")
-                        .queryParam("session_key", "latest")
-                        .build())
-                .retrieve()
-                .bodyToFlux(ChampionshipTeamDto.class)
-                .collectList()
-                .timeout(TIMEOUT)
-                .onErrorResume(this::logAndReturnEmpty)
-                .block();
+        return fetch(teamStandings, "latest", "championship_teams", "session_key", ChampionshipTeamDto[].class);
     }
 
     private List<DriverDto> fetchDrivers(String sessionKey) {
-        return webClient.get()
-                .uri(uriBuilder -> uriBuilder
-                        .pathSegment("drivers")
-                        .queryParam("session_key", sessionKey)
-                        .build())
-                .retrieve()
-                .bodyToFlux(DriverDto.class)
-                .collectList()
-                .timeout(TIMEOUT)
-                .onErrorResume(this::logAndReturnEmpty)
-                .block();
+        return fetch(drivers, sessionKey, "drivers", "session_key", DriverDto[].class);
     }
 
     private List<MeetingDto> fetchMeetings(int year) {
-        return webClient.get()
-                .uri(uriBuilder -> uriBuilder
-                        .pathSegment("meetings")
-                        .queryParam("year", year)
-                        .build())
-                .retrieve()
-                .bodyToFlux(MeetingDto.class)
-                .collectList()
-                .timeout(TIMEOUT)
-                .onErrorResume(ex -> {
-                    log.warn("OpenF1 meetings request failed (year={}): {}", year, ex.toString());
-                    return Mono.just(List.of());
-                })
-                .block();
+        return fetch(yearlyMeetings, year, "meetings", "year", MeetingDto[].class);
     }
 
     private List<MeetingDto> fetchMeetingsByKey(long meetingKey) {
-        return webClient.get()
-                .uri(uriBuilder -> uriBuilder
-                        .pathSegment("meetings")
-                        .queryParam("meeting_key", meetingKey)
-                        .build())
-                .retrieve()
-                .bodyToFlux(MeetingDto.class)
-                .collectList()
-                .timeout(TIMEOUT)
-                .onErrorResume(this::logAndReturnEmpty)
-                .block();
+        return fetch(meetings, meetingKey, "meetings", "meeting_key", MeetingDto[].class);
     }
 
     private List<SessionDto> fetchSessions(int year) {
-        return webClient.get()
-                .uri(uriBuilder -> uriBuilder
-                        .pathSegment("sessions")
-                        .queryParam("year", year)
-                        .build())
-                .retrieve()
-                .bodyToFlux(SessionDto.class)
-                .collectList()
-                .timeout(TIMEOUT)
-                .onErrorResume(ex -> {
-                    log.warn("OpenF1 sessions request failed (year={}): {}", year, ex.toString());
-                    return Mono.just(List.of());
-                })
-                .block();
+        return fetch(yearlySessions, year, "sessions", "year", SessionDto[].class);
     }
 
-    private <T> Mono<List<T>> logAndReturnEmpty(Throwable error) {
-        log.warn("OpenF1 API request failed: {}", error.toString());
-        return Mono.just(List.of());
+    private <K, T> List<T> fetch(Cache<K, List<T>> cache, K key, String endpoint,
+                                  String parameter, Class<T[]> type) {
+        List<T> cached = cache.get(key, value -> {
+            try {
+                T[] response = restClient.get()
+                        .uri(builder -> builder.pathSegment(endpoint).queryParam(parameter, value).build())
+                        .retrieve()
+                        .body(type);
+                // Empty results may not have been published yet. Retry rather than caching them.
+                return response == null || response.length == 0 ? null : List.of(response);
+            } catch (RuntimeException e) {
+                log.warn("OpenF1 {} request failed ({}={}): {}", endpoint, parameter, value, e.toString());
+                return null;
+            }
+        });
+        return cached == null ? List.of() : cached;
     }
 }

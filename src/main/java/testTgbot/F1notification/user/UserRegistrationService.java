@@ -15,6 +15,8 @@ public interface UserRegistrationService {
 
     void setActive(long chatId, boolean active);
 
+    void setLanguage(long chatId, String language);
+
     void setTimezone(long chatId, String timezone);
 
     void setNotifyRace(long chatId, boolean enabled);
@@ -26,6 +28,8 @@ public interface UserRegistrationService {
     void setFavoriteDriver(long chatId, Integer driverNumber);
 
     void setFavoriteTeam(long chatId, String teamName);
+
+    void clearFavorites(long chatId);
 
     void setReminderMinutesBefore(long chatId, int minutes);
 
